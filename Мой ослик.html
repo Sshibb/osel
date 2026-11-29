@@ -212,20 +212,17 @@ document.getElementById("acts").addEventListener("click",function(e){var a=e.tar
  if(a==="sleep"){A.sleep=!A.sleep;if(A.sleep)say("Зззз… иа… зззз…")}
  ui();save()});
 // ---------- chat with AI ----------
-var hist=[],msgs=$("msgs"),busy=false,samp=null;
+var hist=[],msgs=$("msgs"),busy=false;
 function add(txt,who){var d=document.createElement("div");d.className="m "+who;d.textContent=txt;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d}
 function say(t){add(t,"bot")}
 add("Иа! Ну чё, пришёл? Я "+S.name+", самый умный осёл на свете. Ну или второй по уму, я не помню, считать не умею. Спрашивай что хочешь, а то я скучаю. И морковку принеси!","bot");
-(async function(){try{samp=await claude.use("sample")}catch(e){samp=null}})();
-function persona(){return "Ты — осёл по имени "+S.name+", живой питомец в игре-тамагочи. Характер: дерзкий, нахальный, самоуверенный и… не очень умный. Ты считаешь себя гением, но постоянно путаешь слова, делаешь смешные неправильные выводы, понимаешь всё слишком буквально, хвастаешься и по-дружески подкалываешь собеседника (без настоящих оскорблений, без грубых и бранных слов). Любишь морковку, терпеть не можешь мыться и боишься дракона из пещеры, но делаешь вид, что не боишься. Собеседник — ребёнок: шути безобидно, в душе будь добрым. Ты можешь болтать на ЛЮБЫЕ темы; на серьёзные вопросы (школа, наука, как что-то устроено) отвечай по существу и верно, но с тупенькой дерзкой подачей: смешно путайся в мелочах, важничай или потом поправляйся. Речь простая, разговорная, с «иа-иа», «чё», «ну». Отвечай по-русски, 1–4 коротких предложения, без markdown. Ты оригинальный ослик, не копируй персонажей из фильмов. Состояние: сытость "+Math.round(S.food)+"/100, настроение "+Math.round(S.fun)+"/100, бодрость "+Math.round(S.energy)+"/100, чистота "+Math.round(S.clean)+"/100, возраст: "+stageOf()+". Если что-то ниже 30, нагло пожалуйся на это. "+(S.jail?"Тебя уже "+S.jail+" раз(а) отправляли в пещеру к дракону — иногда вспоминай это с дрожью, но быстро снова хами. ":"")+(P.mode==="stay"?"СЕЙЧАС ты сидишь в пещере перед огнедышащим драконом, трясёшься от страха, умоляешь выпустить и обещаешь исправиться.":"")}
+function snapshot(){return{name:S.name,food:Math.round(S.food),fun:Math.round(S.fun),energy:Math.round(S.energy),clean:Math.round(S.clean),stage:stageOf(),jail:S.jail||0,inCave:P.mode==="stay"}}
 async function ask(txt){
- if(!samp){add("(ИИ сейчас недоступен — открой страницу в Claude и разреши ответы)","bot");return}
  busy=true;var typing=add("…","bot");A.talk=60;
- var h=hist.slice(-12).map(function(m){return(m.r==="u"?"Ребёнок: ":S.name+": ")+m.t}).join("\n");
- var prompt=persona()+"\n\nИстория разговора:\n"+(h||"(пока пусто)")+"\n\nРебёнок: "+txt+"\n\nОтветь как "+S.name+" (только текст реплики):";
- try{var r=await samp(prompt,{cache:false,modelTier:"quick"});var out=(r.text||"").replace(/^\s*[^:\n]{1,20}:\s*/,function(m){return m.indexOf(S.name)>-1?"":m}).trim()||"Иа-иа?";
-  typing.textContent=out;hist.push({r:"u",t:txt},{r:"b",t:out});S.xp+=1;S.fun=clamp(S.fun+2);ui();A.talk=Math.min(3,out.length/25)}
- catch(e){typing.textContent=(e&&e.code==="not_granted")?"Нужно разрешить ответы ИИ — нажми ещё раз.":"Иа… что-то я задумался. Спроси ещё раз!";A.talk=0}
+ try{var res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:txt,history:hist.slice(-12),state:snapshot()})});
+  var d=await res.json();if(!res.ok||!d.text)throw new Error(d.error||"fail");
+  var out=d.text.trim();typing.textContent=out;hist.push({r:"u",t:txt},{r:"b",t:out});S.xp+=1;S.fun=clamp(S.fun+2);ui();A.talk=Math.min(3,out.length/25)}
+ catch(e){typing.textContent="Иа… что-то я задумался. Спроси ещё раз чуть позже!";A.talk=0}
  busy=false;msgs.scrollTop=msgs.scrollHeight}
 function submit(){var v=$("inp").value.trim();if(!v||busy)return;$("inp").value="";add(v,"me");wake();ask(v)}
 $("send").addEventListener("click",submit);$("inp").addEventListener("keydown",function(e){if(e.key==="Enter")submit()});
