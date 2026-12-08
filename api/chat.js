@@ -1,6 +1,3 @@
-// Серверная функция чата. Ключ и характер ишака живут только здесь.
-// Если задан ANTHROPIC_API_KEY — отвечает Claude, иначе — Gemini (GEMINI_API_KEY + GEMINI_MODEL).
-
 const hits = new Map();
 const LIMIT = 20, WINDOW = 60000;
 function limited(ip) {

@@ -28,9 +28,6 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
 #acts button:active{transform:translateY(2px);box-shadow:none}
 #hint{position:absolute;bottom:62px;width:100%;text-align:center;font-size:12px;color:var(--mute);pointer-events:none}
 #roar{display:none;position:absolute;top:22%;left:50%;transform:translateX(-50%);max-width:80%;padding:10px 16px;border-radius:14px;background:rgba(46,100,70,.88);color:#fff6dc;font-weight:700;font-size:18px;text-align:center;pointer-events:none}
-#sndbar{position:absolute;left:12px;top:150px;display:flex;flex-direction:column;gap:8px;z-index:3}
-#sndbar button{width:44px;height:44px;font-size:20px;padding:0;border-radius:50%;background:var(--card);border:1px solid var(--line);cursor:pointer;backdrop-filter:blur(8px);color:var(--ink)}
-#tap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.4);color:#fff;font-weight:800;font-size:22px;text-align:center;z-index:6;cursor:pointer;padding:20px}
 #game{display:none;position:absolute;inset:0;z-index:4;background:linear-gradient(#bfe6ff,#fff1d6 70%);touch-action:none;cursor:none}
 #gc{cursor:none}
 #gh{position:absolute;top:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font-weight:800;font-size:18px;color:#3b2f2a;pointer-events:none}
@@ -38,13 +35,10 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
 #gres{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.45);color:#fff;font-weight:800;font-size:24px;text-align:center}
 #gres button{font:inherit;font-weight:700;font-size:16px;border:0;border-radius:999px;padding:10px 18px;background:var(--acc);color:#fff;cursor:pointer}
 #hint,#mood,.bar,#stageLbl,#game,#bGame{display:none!important}
-#sndbar{top:62px}
 .heart{position:absolute;pointer-events:none;font-size:22px;animation:up 1.2s ease-out forwards}
 @keyframes up{from{opacity:1;transform:translateY(0) scale(.7)}to{opacity:0;transform:translateY(-70px) scale(1.3)}}
 #chat{width:360px;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card)}
 #chatH{padding:12px 14px;font-weight:800;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
-#vsel{max-width:112px;font-size:12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);padding:4px}
-#vol,#mic,#bab,#snd{font-size:18px;background:transparent;border:1px solid var(--line);border-radius:10px;cursor:pointer;padding:2px 8px;color:var(--ink)}
 #msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .m{max-width:86%;padding:8px 11px;border-radius:14px;font-size:15px;line-height:1.35;white-space:pre-wrap;word-wrap:break-word}
 .m.me{align-self:flex-end;background:var(--me)}
@@ -64,19 +58,16 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
       <div id="stageLbl"></div>
       <div class="bar">🥕<i><b id="b0"></b></i></div>
       <div class="bar">😊<i><b id="b1"></b></i></div>
-            <div class="bar">🫧<i><b id="b3"></b></i></div>
+      <div class="bar">🫧<i><b id="b3"></b></i></div>
     </div>
     <div id="mood" class="card"></div>
     <div id="roar"></div>
-    <div id="sndbar"><button id="vol" title="Звук вкл/выкл">🔊</button><button id="snd" title="Проверить звук">🔔</button><button id="mic" title="Слушать меня">🎤</button><button id="bab" title="Настоящий голос устройства">🗣</button></div>
     <div id="game"><canvas id="gc"></canvas><div id="gh"><span id="gs">🥕 0</span><span id="gt">⏱ 30</span><span id="gl">❤️❤️❤️</span><button id="gx" title="Выйти">✖</button></div><div id="gres"><div id="gtxt"></div><div><button id="gagain">Ещё раз</button> <button id="gexit">Выйти</button></div></div></div>
-    <div id="tap">🔊 Нажми, чтобы включить звук</div>
     <div id="acts"><button id="bCave" style="background:#7b3fb0">🐉 Отправить в пещеру</button><button id="bShush" style="background:#e0533d">😤 Борзеет</button><button id="bGame" style="background:#2f9e5b">🎮 Игра</button></div>
     <div id="hint">Гладь пальцем · тяни фон, чтобы покрутить · пиши: «ишак, держи морковку», «поиграй», «помойся», «в пещеру»</div>
-    
   </div>
   <div id="chat">
-    <div id="chatH"><span>💬 Поговорить с ишаком</span><span><select id="vsel" title="Выбрать голос" style="display:none"></select></span></div>
+    <div id="chatH"><span>💬 Поговорить с ишаком</span></div>
     <div id="msgs"></div>
     <div id="form"><input id="inp" placeholder="Напиши что-нибудь…" autocomplete="off"><button id="send">➤</button></div>
   </div>
@@ -160,7 +151,6 @@ DH.add(mesh(SP,gm,0,0,0,.75,.5,.5));DH.add(mesh(SP,gm,.65,-.1,0,.55,.28,.34));DH
 var fire=mesh(new THREE.ConeGeometry(.5,2,12),new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:.85}),1.9,-.1,0);fire.rotation.z=-Math.PI/2;fire.visible=false;DH.add(fire);
 var flame=new THREE.PointLight(0xff7a2a,0,12);flame.position.set(3.6,1,0);CV.add(flame);
 var P={mode:"",t:0,dur:12,wd:5,from:new THREE.Vector3(),to:new THREE.Vector3()};
-var ana=null,anaData=null,curAudio=null;
 var W={fx:0,fz:0,tx:0,tz:0,t:0,dur:2.5},L={mode:"",i:0,pts:[],pause:0,t:0};
 // ---------- animation state ----------
 var A={sleep:false,eat:0,jump:0,pet:0,wash:0,yaw:.2,pitch:.28,dist:9.5,petAcc:0,talk:0,walk:0,sh:0,fx:0,fz:0,alert:0,speak:0,zd:0,content:0,gy:0,gz:0,gn:0,ea:0,eb:0};
@@ -175,7 +165,7 @@ function loop(){requestAnimationFrame(loop);var dt=Math.min(.05,clock.getDelta()
  var happy=1,droop=0;
  ears.forEach(function(e){var tw=Math.sin(t*1.3+e.userData.s)>.97?.4:0,tz=(e.userData.s>0?A.ea:A.eb)*.5;e.userData.cz=(e.userData.cz||0)+(tz-(e.userData.cz||0))*.12;
   e.rotation.z=A.alert>0?-.3:.1+droop*.9+tw+A.pet*.15*Math.sin(t*14)+e.userData.cz;e.rotation.x=e.userData.s*(A.alert>0?.1:.3+droop*.3)})
- if(A.alert>0)A.alert-=dt;if(ana&&curAudio&&A.speak){ana.getByteTimeDomainData(anaData);var mm=0;for(var qi=0;qi<anaData.length;qi++)mm=Math.max(mm,Math.abs(anaData[qi]-128));mm/=128}else mm=0;TG.visible=A.alert>0||(A.speak&&(curAudio?mm>.08:Math.sin(t*16)>0));sw.position.y*=.85;A.gn-=dt;if(A.content>0){A.content-=dt;A.gn=1;A.gy=0;A.gz=.1;A.ea=0;A.eb=0}
+ if(A.alert>0)A.alert-=dt;TG.visible=A.alert>0||(A.speak&&Math.sin(t*16)>0);sw.position.y*=.85;A.gn-=dt;if(A.content>0){A.content-=dt;A.gn=1;A.gy=0;A.gz=.1;A.ea=0;A.eb=0}
  if(A.gn<0){A.gn=.8+Math.random()*2.2;var rr=Math.random();A.gy=(Math.random()-.5)*1.8;A.gz=rr<.25?-.55:(Math.random()-.5)*.7;A.ea=(Math.random()-.5)*1.4;A.eb=(Math.random()-.5)*1.4;if(rr>.8)tail.rotation.z=.5}
  var hz=-.32+Math.sin(t*.8)*.04+A.gz;
  if(A.sleep)hz=-.95;if(A.eat>0){A.eat-=dt;hz=-1.1+Math.sin(t*14)*.12;carrot.visible=true}else carrot.visible=false;
@@ -259,70 +249,19 @@ function handle(v){var q=v.toLowerCase().replace(/ё/g,"е");
 // ---------- chat with AI ----------
 var hist=[],msgs=$("msgs"),busy=false,reqId=0,curTyping=null;
 function add(txt,who){var d=document.createElement("div");d.className="m "+who;d.textContent=txt;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d}
-function say(t){add(t,"bot");speak(t)}
+function say(t){add(t,"bot")}
 add("Иа! Ну чё, пришёл? Я "+S.name+", самый умный ишак на свете. Ну или второй по уму, я не помню, считать не умею. Спрашивай что хочешь, а то я скучаю.","bot");
 function snapshot(){return{name:S.name,food:Math.round(S.food),fun:Math.round(S.fun),clean:Math.round(S.clean),stage:stageOf(),jail:S.jail||0,inCave:P.mode==="stay",kind:Date.now()<(S.kind||0),calm:Date.now()<(S.calm||0)}}
 async function ask(txt){
  busy=true;var my=++reqId,typing=add("…","bot");curTyping=typing;A.talk=60;
  try{var res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:txt,history:hist.slice(-12),state:snapshot()})});
   if(my!==reqId)return;var d=await res.json();if(my!==reqId)return;if(!res.ok||!d.text)throw new Error(d.error||"fail");
-  var out=d.text.trim();typing.textContent=out;speak(out);hist.push({r:"u",t:txt},{r:"b",t:out});S.xp+=1;S.fun=clamp(S.fun+2);ui();A.talk=Math.min(3,out.length/25)}
+  var out=d.text.trim();typing.textContent=out;hist.push({r:"u",t:txt},{r:"b",t:out});S.xp+=1;S.fun=clamp(S.fun+2);ui();A.talk=Math.min(3,out.length/25)}
  catch(e){if(my!==reqId)return;typing.textContent="Иа… что-то я задумался. Спроси ещё раз чуть позже!";A.talk=0}
  busy=false;msgs.scrollTop=msgs.scrollHeight}
-function shush(){stopSpeech();reqId++;busy=false;if(curTyping){curTyping.remove();curTyping=null}A.talk=0;var m="Осел, две просьбы: заткни хлебало и поищи где-нибудь лестницу";add(m,"me");wake();handle(m)}
+function shush(){reqId++;busy=false;if(curTyping){curTyping.remove();curTyping=null}A.talk=0;var m="Осел, две просьбы: заткни хлебало и поищи где-нибудь лестницу";add(m,"me");wake();handle(m)}
 $("bShush").addEventListener("click",shush);
 $("bCave").addEventListener("click",function(){if(P.mode==="stay")P.t=P.dur;else if(!P.mode){if(L.mode){L.mode="";A.walk=0;dropLadder()}startCave()}});
-var vOn=S.voice!==false,vb=$("vol"),vsel=$("vsel"),bb=$("bab"),AU=new Audio(),spTk=0,lastURL=null,warned=false,unlocked=false,SR_=22050;
-var SIL="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
-function vlbl(){vb.textContent=vOn?"🔊":"🔇"}vlbl();
-vb.addEventListener("click",function(){unlocked=true;vOn=!vOn;S.voice=vOn;save();vlbl();if(!vOn)stopSpeech();else speak("Иа! Я снова могу говорить!")});
-// ---- голоса устройства (необязательный режим 🗣) ----
-function ruVoices(){try{return(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(function(x){return/^ru/i.test(x.lang)})}catch(e){return[]}}
-function vscore(x){var n=x.name,c=0;if(/natural|neural|online|premium|enhanced|studio|wavenet/i.test(n))c+=6;if(/google/i.test(n))c+=2;if(/pavel|dmitri|dmitry|yuri|maxim|male|муж/i.test(n))c+=3;if(/milena|katya|irina|svetlana|female|жен/i.test(n))c-=1;if(x.localService===false)c+=1;return c}
-function fillVoices(){var vs=ruVoices().sort(function(a,b){return vscore(b)-vscore(a)});vsel.innerHTML="";vs.forEach(function(x){var o=document.createElement("option");o.value=x.name;o.textContent=x.name.replace(/Microsoft |Google /,"").slice(0,22);vsel.appendChild(o)});
- if(S.voiceName&&vs.some(function(x){return x.name===S.voiceName}))vsel.value=S.voiceName;blbl()}
-function blbl(){var on=S.real!==false&&ruVoices().length>0;bb.style.background=on?"var(--acc)":"var(--card)";bb.style.color=on?"#fff":"var(--ink)";vsel.style.display=on?"":"none"}
-try{if(window.speechSynthesis){speechSynthesis.onvoiceschanged=fillVoices}}catch(e){}fillVoices();
-vsel.addEventListener("change",function(){S.voiceName=vsel.value;save();speak("Иа! Ну как, так лучше?")});
-bb.addEventListener("click",function(){S.real=(S.real===false);save();blbl();stopSpeech();if(S.real&&!ruVoices().length)void 0;speak("Иа! Ну как, так лучше?")});
-function browserSpeak(t){try{speechSynthesis.cancel();var tk=++spTk,parts=(t.match(/[^.!?]+[.!?]*/g)||[t]).map(function(x){return x.trim()}).filter(Boolean),vs=ruVoices(),v=null;
- if(S.voiceName)v=vs.filter(function(x){return x.name===S.voiceName})[0];if(!v&&vs.length)v=vs.slice().sort(function(a,b){return vscore(b)-vscore(a)})[0];var n=0;
- parts.forEach(function(p){var u=new SpeechSynthesisUtterance(p),ex=/!/.test(p),q=/\?/.test(p);u.lang="ru-RU";if(v)u.voice=v;
-  u.pitch=Math.max(.3,Math.min(1.2,.62+(ex?.12:0)+(q?.15:0)+(Math.random()-.5)*.1));u.rate=(ex?1.12:1.02)+(Math.random()-.5)*.06;
-  u.onstart=function(){if(tk===spTk)A.speak=1};u.onend=u.onerror=function(){if(tk!==spTk)return;if(++n>=parts.length){A.speak=0;muteUntil=Date.now()+800}};speechSynthesis.speak(u)})}catch(e){}}
-// ---- собственный синтез голоса ишака (работает без речи браузера) ----
-function wavURL(f){var n=f.length,b=new ArrayBuffer(44+n*2),d=new DataView(b);function w(o,s){for(var i=0;i<s.length;i++)d.setUint8(o+i,s.charCodeAt(i))}
- w(0,"RIFF");d.setUint32(4,36+n*2,true);w(8,"WAVE");w(12,"fmt ");d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,SR_,true);d.setUint32(28,SR_*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,"data");d.setUint32(40,n*2,true);
- for(var i=0;i<n;i++){d.setInt16(44+i*2,Math.max(-1,Math.min(1,f[i]))*32767,true)}return URL.createObjectURL(new Blob([b],{type:"audio/wav"}))}
-function cf(f,bw){var r=Math.exp(-Math.PI*bw/SR_);return[1-r,2*r*Math.cos(2*Math.PI*f/SR_),-r*r]}
-function seg(out,t0,dur,f0a,f0b,F1a,F1b,F2a,F2b,amp,vib,ph){var n0=Math.floor(t0*SR_),n=Math.floor(dur*SR_),s1={y1:0,y2:0},s2={y1:0,y2:0},c1,c2,p=ph.p;
- for(var i=0;i<n&&n0+i<out.length;i++){var u=i/n;if(i%32===0){c1=cf(F1a+(F1b-F1a)*u,110);c2=cf(F2a+(F2b-F2a)*u,170)}
-  p+=(f0a+(f0b-f0a)*u)*(1+vib*Math.sin(6.28*6*i/SR_))/SR_;if(p>=1)p-=1;var x=p*2-1;
-  var y1=c1[0]*x+c1[1]*s1.y1+c1[2]*s1.y2;s1.y2=s1.y1;s1.y1=y1;var y2=c2[0]*x+c2[1]*s2.y1+c2[2]*s2.y2;s2.y2=s2.y1;s2.y1=y2;
-  out[n0+i]+=(y1+.6*y2)*amp*Math.min(1,i/(.012*SR_),(n-i)/(.02*SR_))}
- ph.p=p}
-function brayInto(out,t0){var ph={p:0},t=t0;
- seg(out,t,.36,250,640,350,300,2200,2300,1,.03,ph);t+=.4;seg(out,t,.62,600,150,750,650,1200,1000,1.1,.05,ph);t+=.66;
- seg(out,t,.3,260,600,350,300,2200,2300,1,.03,ph);t+=.34;seg(out,t,.55,580,140,750,650,1200,1000,1.1,.05,ph);return t+.6}
-function finish(out,time){var pk=0,len=Math.min(out.length,Math.ceil((time+.1)*SR_)),i;for(i=0;i<len;i++){var a=Math.abs(out[i]);if(a>pk)pk=a}var k=pk>0?.85/pk:1;for(i=0;i<len;i++)out[i]*=k;return out.subarray(0,len)}
-function playSamples(out,time,tk){if(lastURL){try{URL.revokeObjectURL(lastURL)}catch(e){}}lastURL=wavURL(finish(out,time));return playURL(lastURL,tk)}
-var VF={"а":[800,1200],"о":[500,900],"у":[350,700],"и":[300,2200],"е":[500,1900],"ы":[350,1500],"э":[550,1700],"я":[750,1700],"ю":[350,1500]};
-function babble(t){var tk=++spTk,out=new Float32Array(Math.floor(14*SR_)),txt=t.toLowerCase().replace(/ё/g,"е"),time=.05,base=95+Math.random()*10,ph={p:0};
- for(var i=0;i<txt.length&&time<11.5;i++){var ch=txt[i],F=VF[ch];
-  if(F){var pit=base*(1+((i*7)%9)/30)*(/!/.test(txt.slice(i,i+14))?1.15:1);seg(out,time,.095,pit,pit*(1+((i*5)%7)/25-.1),F[0],F[0],F[1],F[1],1,.02,ph);time+=.085}
-  else if(/[.!?,]/.test(ch))time+=.18;else if(ch===" ")time+=.03}
- if(/!\s*$/.test(t))time=brayInto(out,time+.12);return playSamples(out,time,tk)}
-function bray(){if(!vOn)return;var tk=++spTk,out=new Float32Array(Math.floor(3*SR_));return playSamples(out,brayInto(out,.05),tk)}
-// ---- воспроизведение через <audio> (надёжнее, чем WebAudio) ----
-function playURL(url,tk){unlocked=true;AU.onended=function(){if(tk===spTk){A.speak=0;muteUntil=Date.now()+800}};AU.onerror=AU.onended;AU.src=url;A.speak=1;
- var p;try{p=AU.play()}catch(e){}
- if(p&&p.then)return p.then(function(){return true}).catch(function(){A.speak=0;if(!warned){warned=true;void 0}return false});
- return Promise.resolve(true)}
-function stopSpeech(){spTk++;try{AU.pause()}catch(e){}try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}A.speak=0}
-function unlock(){if(unlocked)return;unlocked=true;try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
- try{AU.src=SIL;var p=AU.play();if(p&&p.catch)p.catch(function(){unlocked=false})}catch(e){unlocked=false}
- try{if(window.speechSynthesis){var u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}}catch(e){}}
-["pointerdown","keydown","touchend","click"].forEach(function(ev){document.addEventListener(ev,unlock)});
 // ---------- мини-игра «Морковный дождь» ----------
 var G={on:false,over:false,rewarded:false,id:0,score:0,time:30,lives:3,items:[],px:.5,dir:1,spawn:0,last:0,w:0,h:0,d:1,t:0,hit:0},gc=$("gc"),gx=gc.getContext("2d");
 function gsize(){var d=Math.min(2,window.devicePixelRatio||1);G.w=stage.clientWidth;G.h=stage.clientHeight;G.d=d;gc.width=G.w*d;gc.height=G.h*d;gc.style.width=G.w+"px";gc.style.height=G.h+"px"}
@@ -364,28 +303,8 @@ function gmove(e){var r=gc.getBoundingClientRect(),nx=Math.max(.06,Math.min(.94,
 $("game").addEventListener("pointermove",gmove);$("game").addEventListener("pointerdown",gmove);
 document.addEventListener("keydown",function(e){if(!G.on||G.over)return;if(e.key==="ArrowLeft"){G.px=Math.max(.06,G.px-.05);G.dir=-1}if(e.key==="ArrowRight"){G.px=Math.min(.94,G.px+.05);G.dir=1}});
 $("gx").addEventListener("click",exitGame);$("gagain").addEventListener("click",startGame);$("gexit").addEventListener("click",exitGame);$("bGame").addEventListener("click",function(){if(!G.on)startGame()});
-function cleanText(t){return t.replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27BF]/gu,"").replace(/…/g,"...").trim()}
-var aCache={};
-async function speakRemote(c){var tk=++spTk;try{var url=aCache[c];if(!url){var r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:c})});if(!r.ok)throw 0;url=URL.createObjectURL(await r.blob());if(Object.keys(aCache).length<60)aCache[c]=url}
- if(tk!==spTk)return;await playURL(url,tk)}catch(e){if(tk===spTk)babble(c)}}
-function speak(t){if(!vOn)return;var c=cleanText(t);if(!c)return;stopSpeech();if(S.real!==false&&ruVoices().length)browserSpeak(c);else speakRemote(c)}
-$("snd").addEventListener("click",function(){unlocked=true;bray()});
-$("tap").addEventListener("click",function(){$("tap").style.display="none";unlocked=true;vOn=true;vlbl();bray()});
-var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,micOn=false,lastAlert=0,muteUntil=0,mb=$("mic"),mAl={},mDone={};
-function micLbl(){mb.textContent="🎤";mb.style.background=micOn?"#e0533d":"transparent";mb.style.color=micOn?"#fff":"var(--ink)"}
-if(!SR)mb.style.display="none";
-function startMic(){try{rec=new SR();rec.lang="ru-RU";rec.continuous=true;rec.interimResults=true;
- rec.onresult=function(e){if(A.speak||Date.now()<muteUntil)return;
-  for(var i=e.resultIndex;i<e.results.length;i++){var r=e.results[i],tx=r[0].transcript;if(!called(tx))continue;
-   if(!mAl[i]){mAl[i]=1;if(Date.now()-lastAlert>1500){lastAlert=Date.now();alertUp()}}
-   if(r.isFinal&&!mDone[i]){mDone[i]=1;var v=tx.trim();if(v&&!busy){add(v,"me");wake();if(!handle(v))ask(v)}}}};
- rec.onerror=function(e){if(e.error==="not-allowed"||e.error==="service-not-allowed"){micOn=false;micLbl();void 0}};
- rec.onend=function(){mAl={};mDone={};if(micOn)setTimeout(function(){try{rec.start()}catch(x){}},250)};
- rec.start()}catch(e){micOn=false;micLbl()}}
-mb.addEventListener("click",function(){if(micOn){micOn=false;try{rec.abort()}catch(x){}micLbl();return}
- micOn=true;micLbl();startMic();void 0});
 function called(v){var q=v.toLowerCase().replace(/ё/g,"е");return /(^|[^а-я])(осе?л|осл|иша|ас+е|асу|аси|ася|ушаст|длинноух)/.test(q)||q.indexOf(S.name.toLowerCase().replace(/ё/g,"е"))>-1}
-function alertUp(){bray();A.alert=2.2;head.rotation.z=.7;sw.position.y=.15;A.gn=2.5}
+function alertUp(){A.alert=2.2;head.rotation.z=.7;sw.position.y=.15;A.gn=2.5}
 function submit(){var v=$("inp").value.trim();if(!v||busy)return;$("inp").value="";add(v,"me");wake();if(handle(v))return;if(called(v))alertUp();ask(v)}
 $("send").addEventListener("click",submit);$("inp").addEventListener("keydown",function(e){if(e.key==="Enter")submit()});
 ui();
