@@ -1,3 +1,6 @@
+// Серверная функция чата. Ключ и характер ишака живут только здесь.
+// Если задан ANTHROPIC_API_KEY — отвечает Claude, иначе — Gemini (GEMINI_API_KEY + GEMINI_MODEL).
+
 const hits = new Map();
 const LIMIT = 20, WINDOW = 60000;
 function limited(ip) {
@@ -7,7 +10,6 @@ function limited(ip) {
   if (hits.size > 5000) hits.clear();
   return a.length > LIMIT;
 }
-const num = v => Math.max(0, Math.min(100, Number(v) || 0));
 const clip = (v, n) => String(v || "").slice(0, n);
 
 function persona(st) {
@@ -77,13 +79,20 @@ module.exports = async (req, res) => {
         })
       });
       const d = await r.json();
+      if (!r.ok) console.error("anthropic error", r.status, JSON.stringify(d));
       text = (d.content || []).map(b => b.text || "").join("").trim();
     } else {
+      const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+      const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim().replace(/^models\//, "");
+      if (!apiKey) {
+        console.error("GEMINI_API_KEY is missing");
+        return res.status(500).json({ error: "missing key" });
+      }
       const r = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL}:generateContent`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: system }] },
             contents: hist.map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] })),
@@ -92,6 +101,7 @@ module.exports = async (req, res) => {
         }
       );
       const d = await r.json();
+      if (!r.ok) console.error("gemini error", r.status, "model:", model, JSON.stringify(d));
       text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
     }
     if (!text) return res.status(502).json({ error: "no text" });
