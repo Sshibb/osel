@@ -1,6 +1,4 @@
 // Серверная функция чата. Ключ и характер ишака живут только здесь.
-// Если задан ANTHROPIC_API_KEY — отвечает Claude, иначе — Gemini (GEMINI_API_KEY + GEMINI_MODEL).
-
 const hits = new Map();
 const LIMIT = 20, WINDOW = 60000;
 function limited(ip) {
@@ -56,58 +54,44 @@ module.exports = async (req, res) => {
   const body = req.body || {};
   const message = clip(body.message, 500).trim();
   if (!message) return res.status(400).json({ error: "empty" });
+
   const system = persona(body.state || {});
   const hist = normHist(body.history);
   if (hist.length && hist[hist.length - 1].role === "user") hist[hist.length - 1].text += "\n" + message;
   else hist.push({ role: "user", text: message });
 
   try {
-    let text = "";
-    if (process.env.ANTHROPIC_API_KEY) {
-      const r = await fetch("https://api.anthropic.com/v1/messages", {
+    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+    const model = (process.env.GEMINI_MODEL || "gemini-3.8-flash").trim().replace(/^models\//, "");
+    if (!apiKey) return res.status(200).json({ text: "[Ошибка: не задан GEMINI_API_KEY в Vercel]" });
+
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": process.env.ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01"
-        },
+        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
-          model: process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
-          max_tokens: 300,
-          system,
-          messages: hist.map(m => ({ role: m.role, content: m.text }))
+          systemInstruction: { parts: [{ text: system }] },
+          contents: hist.map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] })),
+          generationConfig: {
+            maxOutputTokens: 2048,
+            temperature: 1,
+            thinkingConfig: { thinkingBudget: 0 }
+          }
         })
-      });
-      const d = await r.json();
-      if (!r.ok) console.error("anthropic error", r.status, JSON.stringify(d));
-      text = (d.content || []).map(b => b.text || "").join("").trim();
-    } else {
-      const apiKey = (process.env.GEMINI_API_KEY || "").trim();
-      const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim().replace(/^models\//, "");
-      if (!apiKey) {
-        console.error("GEMINI_API_KEY is missing");
-        return res.status(500).json({ error: "missing key" });
       }
-      const r = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: hist.map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] })),
-            generationConfig: { maxOutputTokens: 600, temperature: 1 }
-          })
-        }
-      );
-      const d = await r.json();
-      if (!r.ok) console.error("gemini error", r.status, "model:", model, JSON.stringify(d));
-      text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+    );
+    const d = await r.json();
+    if (!r.ok) {
+      const msg = d?.error?.message || JSON.stringify(d);
+      return res.status(200).json({ text: `[Ошибка Gemini ${r.status} (${model}): ${msg}]` });
     }
-    if (!text) return res.status(502).json({ error: "no text" });
+    const text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+    if (!text) {
+      return res.status(200).json({ text: `[Пустой ответ от ${model}: ${JSON.stringify(d.candidates?.[0] || d)}]` });
+    }
     return res.status(200).json({ text });
   } catch (e) {
-    console.error("chat error", e);
-    return res.status(500).json({ error: "server" });
+    return res.status(200).json({ text: `[Ошибка сервера: ${e.message}]` });
   }
 };
