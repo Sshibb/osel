@@ -1,4 +1,4 @@
-// Серверная функция чата. Ключ и характер ишака живут только здесь.
+// Серверная функция чата с резервированием моделей (Gemini -> запасные модели Gemini -> Groq).
 const hits = new Map();
 const LIMIT = 20, WINDOW = 60000;
 function limited(ip) {
@@ -46,6 +46,48 @@ function normHist(h) {
   return out;
 }
 
+async function askGemini(apiKey, model, system, hist) {
+  const r = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: hist.map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] })),
+        generationConfig: {
+          maxOutputTokens: 1024,
+          temperature: 1
+        }
+      })
+    }
+  );
+  const d = await r.json();
+  if (!r.ok) return { ok: false, status: r.status, err: d?.error?.message || String(r.status) };
+  const text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+  return text ? { ok: true, text } : { ok: false, status: 502, err: "empty" };
+}
+
+async function askGroq(apiKey, system, hist) {
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", "authorization": `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model: (process.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim(),
+      max_tokens: 300,
+      temperature: 1,
+      messages: [
+        { role: "system", content: system },
+        ...hist.map(m => ({ role: m.role, content: m.text }))
+      ]
+    })
+  });
+  const d = await r.json();
+  if (!r.ok) return { ok: false, status: r.status, err: d?.error?.message || String(r.status) };
+  const text = (d.choices?.[0]?.message?.content || "").trim();
+  return text ? { ok: true, text } : { ok: false, status: 502, err: "empty" };
+}
+
 module.exports = async (req, res) => {
   if (req.method !== "POST") return res.status(405).json({ error: "method" });
   const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
@@ -60,38 +102,36 @@ module.exports = async (req, res) => {
   if (hist.length && hist[hist.length - 1].role === "user") hist[hist.length - 1].text += "\n" + message;
   else hist.push({ role: "user", text: message });
 
-  try {
-    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
-    const model = (process.env.GEMINI_MODEL || "gemini-3.8-flash").trim().replace(/^models\//, "");
-    if (!apiKey) return res.status(200).json({ text: "[Ошибка: не задан GEMINI_API_KEY в Vercel]" });
+  const errors = [];
+  const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const groqKey = (process.env.GROQ_API_KEY || "").trim();
 
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: hist.map(m => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] })),
-          generationConfig: {
-            maxOutputTokens: 2048,
-            temperature: 1,
-            thinkingConfig: { thinkingBudget: 0 }
-          }
-        })
+  // 1. Пробуем цепочку моделей Gemini от лёгкой к более тяжёлой
+  if (geminiKey) {
+    const first = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim().replace(/^models\//, "");
+    const models = [...new Set([first, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"])];
+    for (const m of models) {
+      try {
+        const resG = await askGemini(geminiKey, m, system, hist);
+        if (resG.ok) return res.status(200).json({ text: resG.text });
+        errors.push(`${m}: ${resG.status} (${resG.err})`);
+      } catch (e) {
+        errors.push(`${m}: ${e.message}`);
       }
-    );
-    const d = await r.json();
-    if (!r.ok) {
-      const msg = d?.error?.message || JSON.stringify(d);
-      return res.status(200).json({ text: `[Ошибка Gemini ${r.status} (${model}): ${msg}]` });
     }
-    const text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
-    if (!text) {
-      return res.status(200).json({ text: `[Пустой ответ от ${model}: ${JSON.stringify(d.candidates?.[0] || d)}]` });
-    }
-    return res.status(200).json({ text });
-  } catch (e) {
-    return res.status(200).json({ text: `[Ошибка сервера: ${e.message}]` });
   }
+
+  // 2. Если весь Gemini перегружен или недоступен — переключаемся на Groq
+  if (groqKey) {
+    try {
+      const resQ = await askGroq(groqKey, system, hist);
+      if (resQ.ok) return res.status(200).json({ text: resQ.text });
+      errors.push(`groq: ${resQ.status} (${resQ.err})`);
+    } catch (e) {
+      errors.push(`groq: ${e.message}`);
+    }
+  }
+
+  console.error("chat failed:", errors.join(" | "));
+  return res.status(502).json({ error: errors.join("; ") || "no providers" });
 };
