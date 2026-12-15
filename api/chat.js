@@ -1,4 +1,4 @@
-// Серверная функция чата с резервированием моделей (Gemini -> запасные модели Gemini -> Groq).
+// Серверная функция чата — только Gemini.
 const hits = new Map();
 const LIMIT = 20, WINDOW = 60000;
 function limited(ip) {
@@ -27,7 +27,7 @@ function persona(st) {
     (st.calm ? "Тебя только что осадили, ты притих и ворчишь потише. " : "") +
     `Рядом с тобой пещера с добрым драконом: он огромный, но добрый, говорит тихо и ласково, никогда не рычит, никого не обижает, не ест и не убивает; он бессмертный, и его нельзя победить. Никогда не говори, что дракон умер или что ты его победил. ` +
     (Number(st.jail) > 0 ? `Тебя уже ${Math.min(99, Number(st.jail))} раз(а) отправляли в пещеру к дракону — иногда вспоминай это, но быстро снова хами. ` : "") +
-    (st.inCave ? "СЕЙЧАС ты сидишь в пещере у дракона: тут тепло и темно, дракон очень добрый и говорит тихо и ласково; ты тихо раскаиваешься и обещаешь исправиться." : "") +
+    (st.inCave ? "СЕЙЧАС ты сидишь в пещре у дракона: тут тепло и темно, дракон очень добрый и говорит тихо и ласково; ты тихо раскаиваешься и обещаешь исправиться." : "") +
     (st.kind ? " ТЫ ТОЛЬКО ЧТО ВЫШЕЛ ИЗ ПЕЩЕРЫ ДРАКОНА: ты довольный, спокойный и добрый — вежливый, ласковый, послушный, без дерзости; дракон просто объяснил тебе, как себя вести, ты благодарен и обещаешь не хулиганить." : "")
   );
 }
@@ -61,29 +61,9 @@ async function askGemini(apiKey, model, system, hist) {
       })
     }
   );
-  const d = await r.json();
+  const d = await r.json().catch(() => ({}));
   if (!r.ok) return { ok: false, status: r.status, err: d?.error?.message || String(r.status) };
   const text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
-  return text ? { ok: true, text } : { ok: false, status: 502, err: "empty" };
-}
-
-async function askGroq(apiKey, system, hist) {
-  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json", "authorization": `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: (process.env.GROQ_MODEL || "llama-3.3-70b-versatile").trim(),
-      max_tokens: 300,
-      temperature: 1,
-      messages: [
-        { role: "system", content: system },
-        ...hist.map(m => ({ role: m.role, content: m.text }))
-      ]
-    })
-  });
-  const d = await r.json();
-  if (!r.ok) return { ok: false, status: r.status, err: d?.error?.message || String(r.status) };
-  const text = (d.choices?.[0]?.message?.content || "").trim();
   return text ? { ok: true, text } : { ok: false, status: 502, err: "empty" };
 }
 
@@ -96,41 +76,35 @@ module.exports = async (req, res) => {
   const message = clip(body.message, 500).trim();
   if (!message) return res.status(400).json({ error: "empty" });
 
+  const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
+  if (!geminiKey) {
+    return res.status(500).json({ error: "Не задан GEMINI_API_KEY в переменных окружения" });
+  }
+
   const system = persona(body.state || {});
   const hist = normHist(body.history);
   if (hist.length && hist[hist.length - 1].role === "user") hist[hist.length - 1].text += "\n" + message;
   else hist.push({ role: "user", text: message });
 
+  const first = (process.env.GEMINI_MODEL || "").trim().replace(/^models\//, "");
+  const models = [...new Set([
+    ...(first ? [first] : []),
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash"
+  ])];
+
   const errors = [];
-  const geminiKey = (process.env.GEMINI_API_KEY || "").trim();
-  const groqKey = (process.env.GROQ_API_KEY || "").trim();
-
-  // 1. Пробуем цепочку моделей Gemini от лёгкой к более тяжёлой
-  if (geminiKey) {
-    const first = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim().replace(/^models\//, "");
-    const models = [...new Set([first, "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"])];
-    for (const m of models) {
-      try {
-        const resG = await askGemini(geminiKey, m, system, hist);
-        if (resG.ok) return res.status(200).json({ text: resG.text });
-        errors.push(`${m}: ${resG.status} (${resG.err})`);
-      } catch (e) {
-        errors.push(`${m}: ${e.message}`);
-      }
-    }
-  }
-
-  // 2. Если весь Gemini перегружен или недоступен — переключаемся на Groq
-  if (groqKey) {
+  for (const m of models) {
     try {
-      const resQ = await askGroq(groqKey, system, hist);
-      if (resQ.ok) return res.status(200).json({ text: resQ.text });
-      errors.push(`groq: ${resQ.status} (${resQ.err})`);
+      const resG = await askGemini(geminiKey, m, system, hist);
+      if (resG.ok) return res.status(200).json({ text: resG.text });
+      errors.push(`${m}: ${resG.status} (${resG.err})`);
     } catch (e) {
-      errors.push(`groq: ${e.message}`);
+      errors.push(`${m}: ${e.message}`);
     }
   }
 
-  console.error("chat failed:", errors.join(" | "));
-  return res.status(502).json({ error: errors.join("; ") || "no providers" });
+  console.error("gemini failed:", errors.join(" | "));
+  return res.status(502).json({ error: errors.join("; ") || "gemini failed" });
 };

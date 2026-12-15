@@ -39,19 +39,27 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
 @keyframes up{from{opacity:1;transform:translateY(0) scale(.7)}to{opacity:0;transform:translateY(-70px) scale(1.3)}}
 #chat{width:360px;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card)}
 #chatH{padding:12px 14px;font-weight:800;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
-#voiceBtn{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:transparent;color:var(--ink);cursor:pointer}
+#voiceBtn{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:transparent;color:var(--ink);cursor:pointer}
 #voiceBtn.muted{opacity:.55}
 #msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
 .m{max-width:86%;padding:8px 11px;border-radius:14px;font-size:15px;line-height:1.35;white-space:pre-wrap;word-wrap:break-word}
 .m.me{align-self:flex-end;background:var(--me)}
 .m.bot{align-self:flex-start;background:var(--bot)}
+#micBox{display:none;flex-direction:column;gap:6px;padding:8px 10px;border-top:1px solid var(--line);background:rgba(224,83,61,.08);font-size:13px}
+#micBox.on{display:flex}
+#micTop{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
+#micDot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e0533d;margin-right:6px;animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+#vuWrap{display:flex;align-items:flex-end;gap:3px;height:20px;min-width:74px}
+#vuWrap span{flex:1;min-width:4px;height:20%;border-radius:3px;background:#e0533d;transition:height .07s linear}
+#micLive{color:var(--ink);opacity:.9;min-height:18px;font-style:italic;word-break:break-word}
 #form{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
 #inp{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);outline:0}
 #mic{font:inherit;font-size:17px;border:1px solid var(--line);border-radius:12px;padding:0 11px;background:transparent;color:var(--ink);cursor:pointer;transition:background .2s,transform .15s}
 #mic.rec{background:#e0533d;color:#fff;border-color:#e0533d;animation:pulse 1s infinite}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 #send{font:inherit;font-weight:700;border:0;border-radius:12px;padding:0 14px;background:var(--acc2);color:#173b12;cursor:pointer}
-@media (max-width:760px){.app{flex-direction:column}#chat{width:100%;height:42%;border-left:0;border-top:1px solid var(--line)}#mood{display:none}#hint{bottom:58px}}
+@media (max-width:760px){.app{flex-direction:column}#chat{width:100%;height:46%;border-left:0;border-top:1px solid var(--line)}#mood{display:none}#hint{bottom:58px}}
 </style>
 </head>
 <body>
@@ -74,7 +82,14 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
   <div id="chat">
     <div id="chatH"><span>💬 Поговорить с ишаком</span><button id="voiceBtn" type="button" title="Включить или выключить голос">🔊 Голос</button></div>
     <div id="msgs"></div>
-    <div id="form"><input id="inp" placeholder="Напиши или скажи в микрофон…" autocomplete="off"><button id="mic" type="button" title="Говорить в микрофон" aria-label="Говорить в микрофон">🎤</button><button id="send" type="button">➤</button></div>
+    <div id="micBox" aria-live="polite">
+      <div id="micTop">
+        <span><i id="micDot"></i><span id="micStat">Слушаю… говори в микрофон</span></span>
+        <div id="vuWrap" title="Уровень звука микрофона"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      </div>
+      <div id="micLive">…</div>
+    </div>
+    <div id="form"><input id="inp" placeholder="Напиши или нажми 🎤…" autocomplete="off"><button id="mic" type="button" title="Говорить в микрофон" aria-label="Говорить в микрофон">🎤</button><button id="send" type="button">➤</button></div>
   </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -167,7 +182,7 @@ function loop(){requestAnimationFrame(loop);var dt=Math.min(.05,clock.getDelta()
  if(A.jump>0){A.jump-=dt;jy=Math.abs(Math.sin((1-A.jump/1.1)*Math.PI*2))*.7*(A.jump>0?1:0)}
  D.scale.setScalar(g);D.position.y=jy*g;
  sw.scale.y=1+Math.sin(t*2)*.012;
- var happy=1,droop=0;
+ var droop=0;
  ears.forEach(function(e){var tw=Math.sin(t*1.3+e.userData.s)>.97?.4:0,tz=(e.userData.s>0?A.ea:A.eb)*.5;e.userData.cz=(e.userData.cz||0)+(tz-(e.userData.cz||0))*.12;
   e.rotation.z=A.alert>0?-.3:.1+droop*.9+tw+A.pet*.15*Math.sin(t*14)+e.userData.cz;e.rotation.x=e.userData.s*(A.alert>0?.1:.3+droop*.3)})
  if(A.alert>0)A.alert-=dt;TG.visible=A.alert>0||(A.speak&&Math.sin(t*16)>0);sw.position.y*=.85;A.gn-=dt;if(A.content>0){A.content-=dt;A.gn=1;A.gy=0;A.gz=.1;A.ea=0;A.eb=0}
@@ -189,87 +204,179 @@ function loop(){requestAnimationFrame(loop);var dt=Math.min(.05,clock.getDelta()
  var tf=P.mode?1:0;A.zd+=(tf*5-A.zd)*.03;var dd=A.dist+A.zd,cx=Math.cos(A.pitch)*dd;A.fx+=(tf*-6.5-A.fx)*.04;A.fz+=(tf*-4.1-A.fz)*.04;cam.position.set(Math.cos(A.yaw)*cx+A.fx+A.sh*(Math.random()-.5),1.6+Math.sin(A.pitch)*dd*1.1+A.sh*(Math.random()-.5),Math.sin(A.yaw)*cx+A.fz);cam.lookAt(A.fx,1.7*g+.3,A.fz);
  R.render(sc,cam)}
 loop();
-// ---------- voice (TTS + STT) ----------
-var voiceBtn=$("voiceBtn"),micBtn=$("mic"),audioCache=new Map(),curAudio=null,ttsGen=0;
+// ---------- voice: Browser TTS + Live Mic VU & STT ----------
+var voiceBtn=$("voiceBtn"),micBtn=$("mic"),micBox=$("micBox"),micStat=$("micStat"),micLive=$("micLive");
+var vuBars=Array.prototype.slice.call($("vuWrap").children);
+var ttsGen=0,ruVoice=null;
+
+function pickRuVoice(){
+ if(typeof window.speechSynthesis==="undefined")return null;
+ var list=window.speechSynthesis.getVoices()||[];
+ var ru=list.filter(function(v){return /^ru/i.test(v.lang)});
+ return ru.find(function(v){return /yuri|pavel|dmitri|maxim|aleksandr|google|microsoft|natural|online/i.test(v.name)})||ru[0]||null;
+}
+if(typeof window.speechSynthesis!=="undefined"){
+ ruVoice=pickRuVoice();
+ window.speechSynthesis.onvoiceschanged=function(){ruVoice=pickRuVoice()};
+}
+
 function syncVoiceBtn(){voiceBtn.textContent=S.voice?"🔊 Голос":"🔇 Тихо";voiceBtn.classList.toggle("muted",!S.voice)}
 syncVoiceBtn();
-function stopSpeaking(){ttsGen++;A.speak=false;
- if(curAudio){try{curAudio.pause()}catch(e){}curAudio=null}
- if(typeof window.speechSynthesis!=="undefined"){try{window.speechSynthesis.cancel()}catch(e){}}}
+function stopSpeaking(){
+ ttsGen++;A.speak=false;
+ if(typeof window.speechSynthesis!=="undefined"){try{window.speechSynthesis.cancel()}catch(e){}}
+}
 voiceBtn.addEventListener("click",function(){S.voice=!S.voice;syncVoiceBtn();save();if(!S.voice)stopSpeaking()});
 
-function speakBrowser(txt){
- if(typeof window.speechSynthesis==="undefined")return;
+function speakReply(txt){
+ stopSpeaking();
+ if(!S.voice||!txt||typeof window.speechSynthesis==="undefined")return;
+ var clean=String(txt).replace(/[*_#`~]/g,"").slice(0,400).trim();
+ if(!clean)return;
+ var gen=++ttsGen;
  try{
-  window.speechSynthesis.cancel();
-  var u=new SpeechSynthesisUtterance(txt);
-  u.lang="ru-RU";u.rate=1.05;u.pitch=.72;
-  var gen=ttsGen;
+  if(!ruVoice)ruVoice=pickRuVoice();
+  var u=new SpeechSynthesisUtterance(clean);
+  u.lang="ru-RU";
+  if(ruVoice)u.voice=ruVoice;
+  u.rate=1.04;
+  u.pitch=.78;
   u.onstart=function(){if(gen===ttsGen)A.speak=true};
   u.onend=u.onerror=function(){if(gen===ttsGen)A.speak=false};
   window.speechSynthesis.speak(u);
  }catch(e){A.speak=false}
 }
 
-async function speakReply(txt){
- stopSpeaking();
- if(!S.voice||!txt)return;
- var clean=String(txt).slice(0,400).trim();
- if(!clean)return;
- var gen=++ttsGen;
- function playUrl(url){
-  if(gen!==ttsGen)return;
-  var au=new Audio(url);
-  curAudio=au;
-  au.onplay=function(){if(gen===ttsGen)A.speak=true};
-  au.onended=au.onerror=function(){if(curAudio===au)curAudio=null;if(gen===ttsGen)A.speak=false};
-  au.play().catch(function(){if(curAudio===au)curAudio=null;if(gen===ttsGen)speakBrowser(clean)});
- }
- if(audioCache.has(clean)){playUrl(audioCache.get(clean));return}
+// ---------- Live audio level meter (VU) + SpeechRecognition ----------
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+var rec=null,listening=false,spokenBuffer="",sendTimer=null;
+var audioCtx=null,micStream=null,analyser=null,vuRaf=0;
+
+function resetVu(){vuBars.forEach(function(b){b.style.height="20%"})}
+function stopVu(){
+ if(vuRaf){cancelAnimationFrame(vuRaf);vuRaf=0}
+ if(micStream){micStream.getTracks().forEach(function(t){t.stop()});micStream=null}
+ if(audioCtx){try{audioCtx.close()}catch(e){}audioCtx=null}
+ analyser=null;resetVu();
+}
+async function startVu(){
  try{
-  var r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:clean})});
-  if(gen!==ttsGen)return;
-  if(!r.ok)throw new Error("tts");
-  var blob=await r.blob();
-  if(gen!==ttsGen)return;
-  var url=URL.createObjectURL(blob);
-  if(audioCache.size>60){var firstKey=audioCache.keys().next().value;var oldUrl=audioCache.get(firstKey);audioCache.delete(firstKey);try{URL.revokeObjectURL(oldUrl)}catch(e){}}
-  audioCache.set(clean,url);
-  playUrl(url);
- }catch(e){if(gen===ttsGen)speakBrowser(clean)}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+  micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  var AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return;
+  audioCtx=new AC();
+  var src=audioCtx.createMediaStreamSource(micStream);
+  analyser=audioCtx.createAnalyser();
+  analyser.fftSize=64;
+  src.connect(analyser);
+  var data=new Uint8Array(analyser.frequencyBinCount);
+  (function tick(){
+   if(!analyser)return;
+   analyser.getByteFrequencyData(data);
+   for(var i=0;i<vuBars.length;i++){
+    var v=(data[i+1]||0)/255;
+    vuBars[i].style.height=Math.max(18,Math.min(100,Math.round(v*135)))+"%";
+   }
+   vuRaf=requestAnimationFrame(tick);
+  })();
+ }catch(e){
+  micStat.textContent="Нет доступа к микрофону ("+(e.name||"ошибка")+")";
+ }
 }
 
-var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null,rec=null,listening=false;
+function flushVoice(){
+ if(sendTimer){clearTimeout(sendTimer);sendTimer=null}
+ var txt=spokenBuffer.trim();
+ spokenBuffer="";
+ if(txt){
+  $("inp").value="";
+  sendText(txt);
+ }
+}
+
+function stopListening(shouldSend){
+ if(sendTimer){clearTimeout(sendTimer);sendTimer=null}
+ listening=false;
+ micBtn.classList.remove("rec");
+ micBtn.title="Говорить в микрофон";
+ micBox.classList.remove("on");
+ stopVu();
+ if(rec){try{rec.stop()}catch(e){}}
+ if(shouldSend)flushVoice();
+ else spokenBuffer="";
+}
+
 if(SR){
- rec=new SR();rec.lang="ru-RU";rec.interimResults=true;rec.maxAlternatives=1;
- rec.onstart=function(){listening=true;micBtn.classList.add("rec");micBtn.title="Слушаю… нажми, чтобы остановить";stopSpeaking()};
+ rec=new SR();
+ rec.lang="ru-RU";
+ rec.interimResults=true;
+ rec.continuous=true;
+ rec.maxAlternatives=1;
+ rec.onstart=function(){
+  listening=true;
+  spokenBuffer="";
+  micBtn.classList.add("rec");
+  micBtn.title="Нажми, чтобы закончить и отправить";
+  micBox.classList.add("on");
+  micStat.textContent="Слушаю… говори в микрофон";
+  micLive.textContent="…";
+  stopSpeaking();
+ };
  rec.onresult=function(ev){
-  var transcript="";
-  for(var i=ev.resultIndex;i<ev.results.length;i++)transcript+=ev.results[i][0].transcript;
-  transcript=transcript.trim();
-  if(transcript)$("inp").value=transcript;
-  if(ev.results[ev.results.length-1].isFinal&&transcript){
-   $("inp").value="";
-   stopListening();
-   sendText(transcript);
+  var finalChunk="",interimChunk="";
+  for(var i=ev.resultIndex;i<ev.results.length;i++){
+   var res=ev.results[i];
+   if(res.isFinal)finalChunk+=res[0].transcript+" ";
+   else interimChunk+=res[0].transcript;
+  }
+  if(finalChunk)spokenBuffer=(spokenBuffer+" "+finalChunk).trim();
+  var preview=(spokenBuffer+" "+interimChunk).trim();
+  if(preview){
+   micStat.textContent="Слышу тебя:";
+   micLive.textContent="«"+preview+"»";
+   $("inp").value=preview;
+  }
+  if(sendTimer)clearTimeout(sendTimer);
+  if(spokenBuffer){
+   sendTimer=setTimeout(function(){stopListening(true)},1300);
   }
  };
- rec.onerror=function(){stopListening()};
- rec.onend=function(){stopListening()};
-}else{micBtn.style.display="none"}
+ rec.onerror=function(ev){
+  var code=ev&&ev.error?ev.error:"unknown";
+  if(code==="not-allowed"||code==="service-not-allowed"){
+   micStat.textContent="Микрофон заблокирован в настройках браузера";
+   micLive.textContent="Разреши доступ к микрофону рядом с адресной строкой";
+   setTimeout(function(){stopListening(false)},3000);
+  }else if(code==="no-speech"){
+   micStat.textContent="Тишина… скажи что-нибудь громче";
+  }else{
+   micStat.textContent="Ошибка микрофона: "+code;
+   setTimeout(function(){stopListening(false)},2000);
+  }
+ };
+ rec.onend=function(){
+  if(listening)stopListening(true);
+ };
+}
 
-function stopListening(){listening=false;micBtn.classList.remove("rec");micBtn.title="Говорить в микрофон";if(rec){try{rec.stop()}catch(e){}}}
 micBtn.addEventListener("click",function(){
- if(!rec)return;
- if(listening){stopListening()}
- else{try{rec.start()}catch(e){stopListening()}}
+ if(!SR){
+  add("Твой браузер не поддерживает голосовой ввод (SpeechRecognition). Открой сайт в Chrome или Edge по HTTPS.","bot");
+  return;
+ }
+ if(listening){
+  stopListening(true);
+ }else{
+  startVu();
+  try{rec.start()}catch(e){stopListening(false)}
+ }
 });
 
 // ---------- dragon cave ----------
 var caveBtn=$("bCave"),roarEl=$("roar");
 function roar(t){roarEl.textContent=t;roarEl.style.display=t?"block":"none"}
 function rnd(a){return a[Math.random()*a.length|0]}
-function toggleCave(){if(P.mode==="stay")P.t=P.dur;else if(!P.mode)startCave()}
 function startCave(){A.sleep=false;P.mode="walk";P.t=0;P.from.copy(D.position);var m=CV.localToWorld(new THREE.Vector3(.6,0,0));P.to.set(m.x,0,m.z);P.wd=Math.max(3,Math.hypot(P.to.x-P.from.x,P.to.z-P.from.z)/2.6);
  D.rotation.y=Math.atan2(-(P.to.z-P.from.z),P.to.x-P.from.x);caveBtn.textContent="😇 Выпустить";
  botSay("Ты чё, серьёзно?! В пещеру?! К этому зелёному?! Да я его не боюсь! Я просто… э-э… иду туда сам. По своей воле.")}
@@ -301,11 +408,6 @@ cv.addEventListener("pointerup",function(){drag=null;cv.style.cursor="grab"});
 cv.addEventListener("wheel",function(e){e.preventDefault();A.dist=Math.max(5,Math.min(16,A.dist+e.deltaY*.01))},{passive:false});
 // ---------- actions ----------
 function wake(){A.sleep=false}
-function doAct(a){if(P.mode||L.mode)return;
- if(a==="feed"){A.eat=2;S.food=clamp(S.food+28);S.xp+=3}
- if(a==="play"){A.jump=1.1;S.fun=clamp(S.fun+25);S.xp+=3}
- if(a==="wash"){A.wash=2;S.clean=clamp(S.clean+35);S.xp+=2;for(var i=0;i<6;i++)setTimeout(function(){var r=stage.getBoundingClientRect();heart({clientX:r.left+r.width*(.35+Math.random()*.3),clientY:r.top+r.height*.5})},i*150)}
- ui();save()}
 function dropLadder(){if(LD.parent!==sc){head.remove(LD);sc.add(LD);LD.scale.setScalar(1);LD.position.set(D.position.x+1.5,0,D.position.z+1);LD.rotation.set(0,0,0)}}
 function walkTo(x,z){W.fx=D.position.x;W.fz=D.position.z;W.tx=x;W.tz=z;W.t=0;W.dur=Math.max(1.5,Math.hypot(x-W.fx,z-W.fz)/2.4);D.rotation.y=Math.atan2(-(z-W.fz),x-W.fx)}
 function startLadder(){L.mode="go";L.i=0;L.pause=0;dropLadder();LD.visible=false;LD.scale.setScalar(1);
@@ -327,7 +429,7 @@ function handle(v){var q=v.toLowerCase().replace(/ё/g,"е");
  if(/в пещеру|к дракону/.test(q)){if(!P.mode)startCave();return true}
  if(P.mode==="stay"&&/выход|выпуска|выпущ|вылез|свобод|хватит сидеть|иди сюда/.test(q)){P.t=P.dur;return true}
  return false}
-// ---------- chat with AI ----------
+// ---------- chat with AI (Gemini) ----------
 var hist=[],msgs=$("msgs"),busy=false,reqId=0,curTyping=null;
 function add(txt,who){var d=document.createElement("div");d.className="m "+who;d.textContent=txt;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d}
 function say(t){add(t,"bot")}
@@ -335,11 +437,28 @@ add("Иа! Ну чё, пришёл? Я "+S.name+", самый умный иша�
 function snapshot(){return{name:S.name,food:Math.round(S.food),fun:Math.round(S.fun),clean:Math.round(S.clean),stage:stageOf(),jail:S.jail||0,inCave:P.mode==="stay",kind:Date.now()<(S.kind||0),calm:Date.now()<(S.calm||0)}}
 async function ask(txt){
  busy=true;var my=++reqId,typing=add("…","bot");curTyping=typing;A.talk=60;
- try{var res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:txt,history:hist.slice(-12),state:snapshot()})});
-  if(my!==reqId)return;var d=await res.json();if(my!==reqId)return;if(!res.ok||!d.text)throw new Error(d.error||"fail");
-  var out=d.text.trim();typing.textContent=out;hist.push({r:"u",t:txt},{r:"b",t:out});S.xp+=1;S.fun=clamp(S.fun+2);ui();A.talk=Math.min(3,out.length/25);speakReply(out)}
- catch(e){if(my!==reqId)return;var fb="Иа… что-то я задумался. Спроси ещё раз чуть позже!";typing.textContent=fb;A.talk=0;speakReply(fb)}
- busy=false;msgs.scrollTop=msgs.scrollHeight}
+ try{
+  var res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:txt,history:hist.slice(-12),state:snapshot()})});
+  if(my!==reqId)return;
+  var d=await res.json().catch(function(){return {}});
+  if(my!==reqId)return;
+  if(!res.ok||!d.text)throw new Error(d.error||("HTTP "+res.status));
+  var out=d.text.trim();
+  typing.textContent=out;
+  hist.push({r:"u",t:txt},{r:"b",t:out});
+  S.xp+=1;S.fun=clamp(S.fun+2);ui();
+  A.talk=Math.min(3,out.length/25);
+  speakReply(out);
+ }catch(e){
+  if(my!==reqId)return;
+  console.error("Chat error:",e);
+  var fb="Иа… Gemini не ответил ("+(e.message||"ошибка")+"). Проверь GEMINI_API_KEY на сервере!";
+  typing.textContent=fb;
+  A.talk=0;
+  speakReply("Иа… Gemini не ответил. Проверь ключ на сервере!");
+ }
+ busy=false;msgs.scrollTop=msgs.scrollHeight;
+}
 function shush(){reqId++;busy=false;if(curTyping){curTyping.remove();curTyping=null}A.talk=0;var m="Осел, две просьбы: заткни хлебало и поищи где-нибудь лестницу";add(m,"me");wake();handle(m)}
 $("bShush").addEventListener("click",shush);
 $("bCave").addEventListener("click",function(){if(P.mode==="stay")P.t=P.dur;else if(!P.mode){if(L.mode){L.mode="";A.walk=0;dropLadder()}startCave()}});
@@ -387,7 +506,7 @@ $("gx").addEventListener("click",exitGame);$("gagain").addEventListener("click",
 function called(v){var q=v.toLowerCase().replace(/ё/g,"е");return /(^|[^а-я])(осе?л|осл|иша|ас+е|асу|аси|ася|ушаст|длинноух)/.test(q)||q.indexOf(S.name.toLowerCase().replace(/ё/g,"е"))>-1}
 function alertUp(){A.alert=2.2;head.rotation.z=.7;sw.position.y=.15;A.gn=2.5}
 function sendText(v){var txt=String(v||"").trim();if(!txt||busy)return;add(txt,"me");wake();if(handle(txt))return;if(called(txt))alertUp();ask(txt)}
-function submit(){var v=$("inp").value.trim();if(!v||busy)return;$("inp").value="";sendText(v)}
+function submit(){if(listening){stopListening(true);return}var v=$("inp").value.trim();if(!v||busy)return;$("inp").value="";sendText(v)}
 $("send").addEventListener("click",submit);$("inp").addEventListener("keydown",function(e){if(e.key==="Enter")submit()});
 ui();
 })();
