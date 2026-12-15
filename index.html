@@ -264,7 +264,9 @@ micBtn.addEventListener("click",function(){
  stopSpeaking();committedText="";interimText="";lastHeardText="";$("inp").value="";
  if(!SR){trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="⚠️ Этот браузер не поддерживает распознавание речи";if(vtHeard)vtHeard.textContent="Открой сайт в Google Chrome или Microsoft Edge. В Firefox микрофон может показывать уровень звука, но SpeechRecognition не работает.";return}
  listening=true;manualStop=false;micBtn.classList.add("rec");micBtn.title="Нажми ещё раз, чтобы отправить";trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="🎙️ Запускаю микрофон…";if(vtHeard)vtHeard.textContent="Говори, а когда закончишь — нажми 🎤 ещё раз";
- startVu();if(!rec)rec=initRec();try{rec.start()}catch(e){rec=initRec();try{rec.start()}catch(err){listening=false;micBtn.classList.remove("rec");if(vtStatus)vtStatus.textContent="⚠️ Не удалось запустить распознавание: "+(err.message||err)}}
+ // Не открываем getUserMedia параллельно с SpeechRecognition: на Android Chrome
+ // два одновременных захвата микрофона могут мешать распознаванию речи.
+ if(!rec)rec=initRec();try{rec.start()}catch(e){rec=initRec();try{rec.start()}catch(err){listening=false;micBtn.classList.remove("rec");if(vtStatus)vtStatus.textContent="⚠️ Не удалось запустить распознавание: "+(err.message||err)}}
 });
 
 // ---------- dragon cave ----------
