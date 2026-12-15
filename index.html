@@ -205,7 +205,7 @@ function loop(){requestAnimationFrame(loop);var dt=Math.min(.05,clock.getDelta()
  R.render(sc,cam)}
 loop();
 // ---------- voice: TTS + speech recognition ----------
-var voiceBtn=$("voiceBtn"),micBtn=$("mic"),ttsGen=0,ruVoice=null;
+var voiceBtn=$("voiceBtn"),micBtn=$("mic"),ttsGen=0,ruVoice=null,ttsAudio=null,ttsObjectUrl=null;
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
 var rec=null,listening=false,manualStop=false,committedText="",interimText="",lastHeardText="";
 var silenceTimer=null;
@@ -228,16 +228,45 @@ function pickRuVoice(){
 function syncVoiceBtn(){voiceBtn.textContent=S.voice?"🔊 Голос":"🔇 Тихо";voiceBtn.classList.toggle("muted",!S.voice)}
 if(window.speechSynthesis){ruVoice=pickRuVoice();window.speechSynthesis.onvoiceschanged=function(){ruVoice=pickRuVoice()}}
 syncVoiceBtn();
-function stopSpeaking(){ttsGen++;A.speak=false;if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(e){}}}
-function speakReply(txt){
- stopSpeaking();if(!S.voice||!txt||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
- var clean=String(txt).replace(/[*_#`~]/g,"").slice(0,600).trim();if(!clean)return;
- var gen=++ttsGen;
- try{if(!ruVoice)ruVoice=pickRuVoice();var u=new SpeechSynthesisUtterance(clean);u.lang="ru-RU";if(ruVoice)u.voice=ruVoice;u.rate=1.02;u.pitch=.82;u.volume=1;
-  u.onstart=function(){if(gen===ttsGen)A.speak=true};u.onend=u.onerror=function(){if(gen===ttsGen)A.speak=false};window.speechSynthesis.speak(u);
- }catch(e){A.speak=false;console.error("TTS error:",e)}
+function stopSpeaking(){
+ ttsGen++;A.speak=false;
+ if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(e){}}
+ if(ttsAudio){try{ttsAudio.pause();ttsAudio.currentTime=0;ttsAudio.src=""}catch(e){}ttsAudio=null}
+ if(ttsObjectUrl){try{URL.revokeObjectURL(ttsObjectUrl)}catch(e){}ttsObjectUrl=null}
 }
-voiceBtn.addEventListener("click",function(){S.voice=!S.voice;syncVoiceBtn();save();if(!S.voice)stopSpeaking();else if(window.speechSynthesis){try{window.speechSynthesis.resume()}catch(e){}}});
+function speakFallback(clean,gen){
+ if(gen!==ttsGen||!S.voice||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+ try{
+  if(!ruVoice)ruVoice=pickRuVoice();
+  var u=new SpeechSynthesisUtterance(clean);u.lang="ru-RU";if(ruVoice)u.voice=ruVoice;u.rate=1.02;u.pitch=.82;u.volume=1;
+  u.onstart=function(){if(gen===ttsGen)A.speak=true};
+  u.onend=u.onerror=function(){if(gen===ttsGen)A.speak=false};
+  window.speechSynthesis.speak(u);
+ }catch(e){A.speak=false;console.error("Browser TTS fallback error:",e)}
+}
+async function speakReply(txt){
+ stopSpeaking();if(!S.voice||!txt)return;
+ var clean=String(txt).replace(/[*_#`~]/g,"").slice(0,400).trim();if(!clean)return;
+ var gen=++ttsGen;
+ try{
+  var r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:clean})});
+  if(gen!==ttsGen||!S.voice)return;
+  if(!r.ok)throw new Error("ElevenLabs HTTP "+r.status);
+  var blob=await r.blob();
+  if(!blob.size)throw new Error("Пустой аудиофайл");
+  if(gen!==ttsGen||!S.voice)return;
+  ttsObjectUrl=URL.createObjectURL(blob);ttsAudio=new Audio(ttsObjectUrl);ttsAudio.preload="auto";
+  ttsAudio.onplay=function(){if(gen===ttsGen)A.speak=true};
+  ttsAudio.onended=function(){if(gen===ttsGen)A.speak=false;if(ttsObjectUrl){URL.revokeObjectURL(ttsObjectUrl);ttsObjectUrl=null}ttsAudio=null};
+  ttsAudio.onerror=function(){if(gen===ttsGen){A.speak=false;console.error("ElevenLabs audio playback failed")}};
+  await ttsAudio.play();
+ }catch(e){
+  if(gen!==ttsGen||!S.voice)return;
+  console.error("ElevenLabs TTS error:",e);
+  speakFallback(clean,gen);
+ }
+}
+voiceBtn.addEventListener("click",function(){S.voice=!S.voice;syncVoiceBtn();save();if(!S.voice)stopSpeaking()});
 function drawWave(amp){if(!vtCtx||!vtCanvas)return;waveHistory.push(Math.max(.04,Math.min(1,amp)));if(waveHistory.length>64)waveHistory.shift();var w=vtCanvas.width,h=vtCanvas.height;vtCtx.clearRect(0,0,w,h);vtCtx.strokeStyle="rgba(120,120,120,.25)";vtCtx.beginPath();vtCtx.moveTo(0,h/2);vtCtx.lineTo(w,h/2);vtCtx.stroke();var step=w/(waveHistory.length-1);vtCtx.lineWidth=2.5;vtCtx.strokeStyle="#e0533d";vtCtx.beginPath();for(var i=0;i<waveHistory.length;i++){var x=i*step,y=h/2-waveHistory[i]*(h*.42)*Math.sin(i*.65+performance.now()*.012);if(i===0)vtCtx.moveTo(x,y);else vtCtx.lineTo(x,y)}vtCtx.stroke()}
 function stopVu(){if(vuRaf){cancelAnimationFrame(vuRaf);vuRaf=0}if(micStream){micStream.getTracks().forEach(function(t){t.stop()});micStream=null}if(audioCtx){try{audioCtx.close()}catch(e){}audioCtx=null}analyser=null;drawWave(.04);if(vtLevel)vtLevel.textContent="громкость: 0%"}
 async function startVu(){
