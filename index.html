@@ -301,21 +301,24 @@ function speakReply(txt){
 
 // ---------- Live audio waveform track + Toggle SpeechRecognition ----------
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
-var rec=null,listening=false,manualStop=false,committedText="",interimText="";
+var rec=null,listening=false,manualStop=false,committedText="",interimText="",lastHeardText="";
 var audioCtx=null,micStream=null,analyser=null,vuRaf=0;
 
 var formEl=$("form");
-var trackBox=document.createElement("div");
-trackBox.id="voiceTrackBox";
-trackBox.style.cssText="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-top:1px solid var(--line);background:rgba(255,138,61,.12);font-size:13px";
-trackBox.innerHTML=
- '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
-  '<span id="vtStatus" style="font-weight:700">🎙️ Говори… нажми 🎤 ещё раз, чтобы отправить</span>'+
-  '<span id="vtLevel" style="font-size:11px;opacity:.75">громкость: 0%</span>'+
- '</div>'+
- '<canvas id="vtCanvas" width="320" height="44" style="width:100%;height:44px;border-radius:10px;background:rgba(0,0,0,.08);display:block"></canvas>'+
- '<div id="vtHeard" style="min-height:18px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.45);color:#222;font-size:13px;word-break:break-word">Здесь появится то, что ты говоришь…</div>';
-if(formEl&&formEl.parentNode)formEl.parentNode.insertBefore(trackBox,formEl);
+var trackBox=document.getElementById("voiceTrackBox");
+if(!trackBox){
+ trackBox=document.createElement("div");
+ trackBox.id="voiceTrackBox";
+ trackBox.style.cssText="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-top:1px solid var(--line);background:rgba(255,138,61,.12);font-size:13px";
+ trackBox.innerHTML=
+  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
+   '<span id="vtStatus" style="font-weight:700">🎙️ Говори… нажми 🎤 ещё раз, чтобы отправить</span>'+
+   '<span id="vtLevel" style="font-size:11px;opacity:.75">громкость: 0%</span>'+
+  '</div>'+
+  '<canvas id="vtCanvas" width="320" height="44" style="width:100%;height:44px;border-radius:10px;background:rgba(0,0,0,.08);display:block"></canvas>'+
+  '<div id="vtHeard" style="min-height:18px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.45);color:#222;font-size:13px;word-break:break-word">Здесь появится то, что ты говоришь…</div>';
+ if(formEl&&formEl.parentNode)formEl.parentNode.insertBefore(trackBox,formEl);
+}
 
 var vtCanvas=document.getElementById("vtCanvas");
 var vtCtx=vtCanvas?vtCanvas.getContext("2d"):null;
@@ -385,12 +388,14 @@ async function startVu(){
 }
 
 function currentSpokenText(){
- return (committedText+" "+interimText).replace(/\s+/g," ").trim();
+ var merged=(committedText+" "+interimText).replace(/\s+/g," ").trim();
+ return merged||lastHeardText.trim();
 }
 
 function updatePreview(){
  var full=currentSpokenText();
  if(full){
+  lastHeardText=full;
   $("inp").value=full;
   if(vtHeard)vtHeard.textContent="«"+full+"»";
   if(vtStatus)vtStatus.textContent="🎙️ Записываю… нажми 🎤 ещё раз, чтобы отправить";
@@ -398,32 +403,29 @@ function updatePreview(){
 }
 
 function finishAndSendVoice(){
+ var txt=(currentSpokenText()||$("inp").value||"").trim();
  manualStop=true;
  listening=false;
  micBtn.classList.remove("rec");
  micBtn.title="Нажми, чтобы начать говорить";
  stopVu();
  if(rec){try{rec.stop()}catch(e){}}
- var txt=(currentSpokenText()||$("inp").value||"").trim();
  committedText="";
  interimText="";
- trackBox.style.display="none";
+ lastHeardText="";
  if(txt){
+  trackBox.style.display="none";
   $("inp").value="";
+  if(busy){
+   add("Иа… подожди секунду, я ещё додумываю прошлый ответ!","bot");
+   return;
+  }
   sendText(txt);
+ }else{
+  if(vtStatus)vtStatus.textContent="⚠️ Слова не распознались";
+  if(vtHeard)vtHeard.textContent="Звук шёл, но браузер не перевёл речь в текст. Напиши в поле ниже и нажми ➤.";
+  setTimeout(function(){if(!listening)trackBox.style.display="none"},2600);
  }
-}
-
-function cancelVoice(){
- manualStop=true;
- listening=false;
- committedText="";
- interimText="";
- micBtn.classList.remove("rec");
- micBtn.title="Нажми, чтобы начать говорить";
- stopVu();
- if(rec){try{rec.abort()}catch(e){}}
- setTimeout(function(){if(!listening)trackBox.style.display="none"},2000);
 }
 
 function initRec(){
@@ -462,12 +464,11 @@ function initRec(){
   var code=ev&&ev.error?ev.error:"unknown";
   if(code==="aborted")return;
   if(code==="no-speech"){
-   // На телефоне пауза в речи не должна сбрасывать сеанс, пока пользователь сам не нажмёт 🎤 повторно
    if(listening&&vtStatus)vtStatus.textContent="🎙️ Жду речь… нажми 🎤 ещё раз для отправки";
    return;
   }
-  if(vtStatus)vtStatus.textContent="⚠️ Ошибка речи: "+code;
-  if(vtHeard)vtHeard.textContent="Можешь дописать или отправить текст из поля ввода кнопкой ➤";
+  if(vtStatus)vtStatus.textContent="⚠️ Ошибка распознавания: "+code;
+  if(vtHeard)vtHeard.textContent="Если текст появился в поле ввода, просто нажми 🎤 ещё раз или ➤.";
  };
  r.onend=function(){
   if(interimText){
@@ -475,7 +476,6 @@ function initRec(){
    interimText="";
    updatePreview();
   }
-  // Продолжаем слушать, пока пользователь сам не нажмёт 🎤 для отправки
   if(listening&&!manualStop){
    setTimeout(function(){
     if(!listening||manualStop)return;
@@ -495,6 +495,7 @@ micBtn.addEventListener("click",function(){
  manualStop=false;
  committedText="";
  interimText="";
+ lastHeardText="";
  listening=true;
  micBtn.classList.add("rec");
  micBtn.title="Нажми ещё раз, чтобы отправить ослу";
@@ -507,7 +508,7 @@ micBtn.addEventListener("click",function(){
   try{rec.start()}catch(e){
    rec=initRec();
    try{rec.start()}catch(err){
-    if(vtStatus)vtStatus.textContent="⚠️ Распознавание речи не запустилось — можно ввести текст вручную";
+    if(vtStatus)vtStatus.textContent="⚠️ Волна идёт, но распознавание слов не запустилось";
    }
   }
  }else{
