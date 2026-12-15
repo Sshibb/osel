@@ -204,316 +204,67 @@ function loop(){requestAnimationFrame(loop);var dt=Math.min(.05,clock.getDelta()
  var tf=P.mode?1:0;A.zd+=(tf*5-A.zd)*.03;var dd=A.dist+A.zd,cx=Math.cos(A.pitch)*dd;A.fx+=(tf*-6.5-A.fx)*.04;A.fz+=(tf*-4.1-A.fz)*.04;cam.position.set(Math.cos(A.yaw)*cx+A.fx+A.sh*(Math.random()-.5),1.6+Math.sin(A.pitch)*dd*1.1+A.sh*(Math.random()-.5),Math.sin(A.yaw)*cx+A.fz);cam.lookAt(A.fx,1.7*g+.3,A.fz);
  R.render(sc,cam)}
 loop();
-// ---------- voice: Browser TTS + Live Mic VU & STT ----------
-var voiceBtn=$("voiceBtn"),micBtn=$("mic"),micBox=$("micBox"),micStat=$("micStat"),micLive=$("micLive");
-var vuBars=Array.prototype.slice.call($("vuWrap").children);
-var ttsGen=0,ruVoice=null;
-
-function pickRuVoice(){
- if(typeof window.speechSynthesis==="undefined")return null;
- var list=window.speechSynthesis.getVoices()||[];
- var ru=list.filter(function(v){return /^ru/i.test(v.lang)});
- return ru.find(function(v){return /yuri|pavel|dmitri|maxim|aleksandr|google|microsoft|natural|online/i.test(v.name)})||ru[0]||null;
-}
-if(typeof window.speechSynthesis!=="undefined"){
- ruVoice=pickRuVoice();
- window.speechSynthesis.onvoiceschanged=function(){ruVoice=pickRuVoice()};
-}
-
-function syncVoiceBtn(){voiceBtn.textContent=S.voice?"🔊 Голос":"🔇 Тихо";voiceBtn.classList.toggle("muted",!S.voice)}
-syncVoiceBtn();
-function stopSpeaking(){
- ttsGen++;A.speak=false;
- if(typeof window.speechSynthesis!=="undefined"){try{window.speechSynthesis.cancel()}catch(e){}}
-}
-voiceBtn.addEventListener("click",function(){S.voice=!S.voice;syncVoiceBtn();save();if(!S.voice)stopSpeaking()});
-
-function speakReply(txt){
- stopSpeaking();
- if(!S.voice||!txt||typeof window.speechSynthesis==="undefined")return;
- var clean=String(txt).replace(/[*_#`~]/g,"").slice(0,400).trim();
- if(!clean)return;
- var gen=++ttsGen;
- try{
-  if(!ruVoice)ruVoice=pickRuVoice();
-  var u=new SpeechSynthesisUtterance(clean);
-  u.lang="ru-RU";
-  if(ruVoice)u.voice=ruVoice;
-  u.rate=1.04;
-  u.pitch=.78;
-  u.onstart=function(){if(gen===ttsGen)A.speak=true};
-  u.onend=u.onerror=function(){if(gen===ttsGen)A.speak=false};
-  window.speechSynthesis.speak(u);
- }catch(e){A.speak=false}
-}
-
-// ---------- voice: Browser TTS + Toggle Mic (Tap to Start / Tap to Send) ----------
-var voiceBtn=$("voiceBtn"),micBtn=$("mic"),micBox=$("micBox"),micStat=$("micStat"),micLive=$("micLive");
-var vuBars=Array.prototype.slice.call($("vuWrap").children);
-var ttsGen=0,ruVoice=null;
-
-function pickRuVoice(){
- if(typeof window.speechSynthesis==="undefined")return null;
- var list=window.speechSynthesis.getVoices()||[];
- var ru=list.filter(function(v){return /^ru/i.test(v.lang)});
- return ru.find(function(v){return /yuri|pavel|dmitri|maxim|aleksandr|google|microsoft|natural|online|milena|katya/i.test(v.name)})||ru[0]||null;
-}
-if(typeof window.speechSynthesis!=="undefined"){
- ruVoice=pickRuVoice();
- window.speechSynthesis.onvoiceschanged=function(){ruVoice=pickRuVoice()};
-}
-
-function syncVoiceBtn(){voiceBtn.textContent=S.voice?"🔊 Голос":"🔇 Тихо";voiceBtn.classList.toggle("muted",!S.voice)}
-syncVoiceBtn();
-
-function stopSpeaking(){
- ttsGen++;A.speak=false;
- if(typeof window.speechSynthesis!=="undefined"){try{window.speechSynthesis.cancel()}catch(e){}}
-}
-voiceBtn.addEventListener("click",function(){
- S.voice=!S.voice;syncVoiceBtn();save();
- if(!S.voice)stopSpeaking();
- else if(typeof window.speechSynthesis!=="undefined"){
-  try{var warm=new SpeechSynthesisUtterance("");warm.lang="ru-RU";window.speechSynthesis.speak(warm)}catch(e){}
- }
-});
-
-function speakReply(txt){
- stopSpeaking();
- if(!S.voice||!txt||typeof window.speechSynthesis==="undefined")return;
- var clean=String(txt).replace(/[*_#`~]/g,"").slice(0,400).trim();
- if(!clean)return;
- var gen=++ttsGen;
- try{
-  if(!ruVoice)ruVoice=pickRuVoice();
-  if(window.speechSynthesis.paused)window.speechSynthesis.resume();
-  var u=new SpeechSynthesisUtterance(clean);
-  u.lang="ru-RU";
-  if(ruVoice)u.voice=ruVoice;
-  u.rate=1.02;
-  u.pitch=.82;
-  u.volume=1;
-  u.onstart=function(){if(gen===ttsGen)A.speak=true};
-  u.onend=u.onerror=function(){if(gen===ttsGen)A.speak=false};
-  window.speechSynthesis.speak(u);
- }catch(e){A.speak=false}
-}
-
-// ---------- Live audio waveform track + Toggle SpeechRecognition ----------
+// ---------- voice: TTS + speech recognition ----------
+var voiceBtn=$("voiceBtn"),micBtn=$("mic"),ttsGen=0,ruVoice=null;
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
 var rec=null,listening=false,manualStop=false,committedText="",interimText="",lastHeardText="";
 var audioCtx=null,micStream=null,analyser=null,vuRaf=0;
-
-var formEl=$("form");
-var trackBox=document.getElementById("voiceTrackBox");
+var formEl=$("form"),trackBox=document.getElementById("voiceTrackBox");
 if(!trackBox){
- trackBox=document.createElement("div");
- trackBox.id="voiceTrackBox";
+ trackBox=document.createElement("div");trackBox.id="voiceTrackBox";
  trackBox.style.cssText="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-top:1px solid var(--line);background:rgba(255,138,61,.12);font-size:13px";
- trackBox.innerHTML=
-  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
-   '<span id="vtStatus" style="font-weight:700">🎙️ Говори… нажми 🎤 ещё раз, чтобы отправить</span>'+
-   '<span id="vtLevel" style="font-size:11px;opacity:.75">громкость: 0%</span>'+
-  '</div>'+
-  '<canvas id="vtCanvas" width="320" height="44" style="width:100%;height:44px;border-radius:10px;background:rgba(0,0,0,.08);display:block"></canvas>'+
-  '<div id="vtHeard" style="min-height:18px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.45);color:#222;font-size:13px;word-break:break-word">Здесь появится то, что ты говоришь…</div>';
+ trackBox.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span id="vtStatus" style="font-weight:700">🎙️ Говори… нажми 🎤 ещё раз, чтобы отправить</span><span id="vtLevel" style="font-size:11px;opacity:.75">громкость: 0%</span></div><canvas id="vtCanvas" width="320" height="44" style="width:100%;height:44px;border-radius:10px;background:rgba(0,0,0,.08);display:block"></canvas><div id="vtHeard" style="min-height:18px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.45);color:#222;font-size:13px;word-break:break-word">Здесь появится распознанный текст…</div>';
  if(formEl&&formEl.parentNode)formEl.parentNode.insertBefore(trackBox,formEl);
 }
-
-var vtCanvas=document.getElementById("vtCanvas");
-var vtCtx=vtCanvas?vtCanvas.getContext("2d"):null;
-var vtStatus=document.getElementById("vtStatus");
-var vtLevel=document.getElementById("vtLevel");
-var vtHeard=document.getElementById("vtHeard");
-var waveHistory=[];
-for(var wIdx=0;wIdx<64;wIdx++)waveHistory.push(0.05);
-
-function drawWave(amp){
- if(!vtCtx||!vtCanvas)return;
- waveHistory.push(Math.max(0.04,Math.min(1,amp)));
- if(waveHistory.length>64)waveHistory.shift();
- var cw=vtCanvas.width,ch=vtCanvas.height;
- vtCtx.clearRect(0,0,cw,ch);
- vtCtx.strokeStyle="rgba(120,120,120,.25)";
- vtCtx.beginPath();vtCtx.moveTo(0,ch/2);vtCtx.lineTo(cw,ch/2);vtCtx.stroke();
- var step=cw/(waveHistory.length-1);
- vtCtx.lineWidth=2.5;
- vtCtx.strokeStyle="#e0533d";
- vtCtx.beginPath();
- for(var i=0;i<waveHistory.length;i++){
-  var x=i*step;
-  var y=ch/2 - waveHistory[i]*(ch*0.42)*Math.sin(i*0.65 + performance.now()*0.012);
-  if(i===0)vtCtx.moveTo(x,y);else vtCtx.lineTo(x,y);
- }
- vtCtx.stroke();
+var vtCanvas=$("vtCanvas"),vtCtx=vtCanvas?vtCanvas.getContext("2d"):null,vtStatus=$("vtStatus"),vtLevel=$("vtLevel"),vtHeard=$("vtHeard"),waveHistory=[];
+for(var wi=0;wi<64;wi++)waveHistory.push(.05);
+function pickRuVoice(){
+ if(!window.speechSynthesis)return null;
+ var voices=window.speechSynthesis.getVoices()||[],ru=voices.filter(function(v){return /^ru/i.test(v.lang)});
+ return ru.find(function(v){return /yuri|pavel|dmitri|maxim|aleksandr|google|microsoft|natural|online|milena|katya/i.test(v.name)})||ru[0]||null;
 }
-
-function stopVu(){
- if(vuRaf){cancelAnimationFrame(vuRaf);vuRaf=0}
- if(micStream){micStream.getTracks().forEach(function(t){t.stop()});micStream=null}
- if(audioCtx){try{audioCtx.close()}catch(e){}audioCtx=null}
- analyser=null;
- drawWave(0.04);
- if(vtLevel)vtLevel.textContent="громкость: 0%";
+function syncVoiceBtn(){voiceBtn.textContent=S.voice?"🔊 Голос":"🔇 Тихо";voiceBtn.classList.toggle("muted",!S.voice)}
+if(window.speechSynthesis){ruVoice=pickRuVoice();window.speechSynthesis.onvoiceschanged=function(){ruVoice=pickRuVoice()}}
+syncVoiceBtn();
+function stopSpeaking(){ttsGen++;A.speak=false;if(window.speechSynthesis){try{window.speechSynthesis.cancel()}catch(e){}}}
+function speakReply(txt){
+ stopSpeaking();if(!S.voice||!txt||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+ var clean=String(txt).replace(/[*_#`~]/g,"").slice(0,600).trim();if(!clean)return;
+ var gen=++ttsGen;
+ try{if(!ruVoice)ruVoice=pickRuVoice();var u=new SpeechSynthesisUtterance(clean);u.lang="ru-RU";if(ruVoice)u.voice=ruVoice;u.rate=1.02;u.pitch=.82;u.volume=1;
+  u.onstart=function(){if(gen===ttsGen)A.speak=true};u.onend=u.onerror=function(){if(gen===ttsGen)A.speak=false};window.speechSynthesis.speak(u);
+ }catch(e){A.speak=false;console.error("TTS error:",e)}
 }
-
+voiceBtn.addEventListener("click",function(){S.voice=!S.voice;syncVoiceBtn();save();if(!S.voice)stopSpeaking();else if(window.speechSynthesis){try{window.speechSynthesis.resume()}catch(e){}}});
+function drawWave(amp){if(!vtCtx||!vtCanvas)return;waveHistory.push(Math.max(.04,Math.min(1,amp)));if(waveHistory.length>64)waveHistory.shift();var w=vtCanvas.width,h=vtCanvas.height;vtCtx.clearRect(0,0,w,h);vtCtx.strokeStyle="rgba(120,120,120,.25)";vtCtx.beginPath();vtCtx.moveTo(0,h/2);vtCtx.lineTo(w,h/2);vtCtx.stroke();var step=w/(waveHistory.length-1);vtCtx.lineWidth=2.5;vtCtx.strokeStyle="#e0533d";vtCtx.beginPath();for(var i=0;i<waveHistory.length;i++){var x=i*step,y=h/2-waveHistory[i]*(h*.42)*Math.sin(i*.65+performance.now()*.012);if(i===0)vtCtx.moveTo(x,y);else vtCtx.lineTo(x,y)}vtCtx.stroke()}
+function stopVu(){if(vuRaf){cancelAnimationFrame(vuRaf);vuRaf=0}if(micStream){micStream.getTracks().forEach(function(t){t.stop()});micStream=null}if(audioCtx){try{audioCtx.close()}catch(e){}audioCtx=null}analyser=null;drawWave(.04);if(vtLevel)vtLevel.textContent="громкость: 0%"}
 async function startVu(){
- if(analyser||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
- try{
-  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
-  if(!listening){stopVu();return}
-  var AC=window.AudioContext||window.webkitAudioContext;
-  if(!AC)return;
-  audioCtx=new AC();
-  if(audioCtx.state==="suspended")await audioCtx.resume();
-  var src=audioCtx.createMediaStreamSource(micStream);
-  analyser=audioCtx.createAnalyser();
-  analyser.fftSize=128;
-  src.connect(analyser);
-  var data=new Uint8Array(analyser.frequencyBinCount);
-  (function tick(){
-   if(!analyser||!listening)return;
-   analyser.getByteTimeDomainData(data);
-   var sum=0;
-   for(var i=0;i<data.length;i++){
-    var d=(data[i]-128)/128;
-    sum+=d*d;
-   }
-   var rms=Math.min(1,Math.sqrt(sum/data.length)*3.2);
-   drawWave(rms);
-   if(vtLevel)vtLevel.textContent="громкость: "+Math.round(rms*100)+"%";
-   vuRaf=requestAnimationFrame(tick);
-  })();
- }catch(e){}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
+ try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});if(!listening){stopVu();return}var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=new AC();if(audioCtx.state==="suspended")await audioCtx.resume();var src=audioCtx.createMediaStreamSource(micStream);analyser=audioCtx.createAnalyser();analyser.fftSize=128;src.connect(analyser);var data=new Uint8Array(analyser.frequencyBinCount);
+  (function tick(){if(!analyser||!listening)return;analyser.getByteTimeDomainData(data);var sum=0;for(var i=0;i<data.length;i++){var d=(data[i]-128)/128;sum+=d*d}var rms=Math.min(1,Math.sqrt(sum/data.length)*3.2);drawWave(rms);if(vtLevel)vtLevel.textContent="громкость: "+Math.round(rms*100)+"%";vuRaf=requestAnimationFrame(tick)})();
+ }catch(e){if(vtStatus)vtStatus.textContent="⚠️ Нет доступа к микрофону: "+(e.message||e.name)}
 }
-
-function currentSpokenText(){
- var merged=(committedText+" "+interimText).replace(/\s+/g," ").trim();
- return merged||lastHeardText.trim();
+function currentSpokenText(){return (committedText+" "+interimText).replace(/\s+/g," ").trim()||lastHeardText.trim()}
+function updatePreview(){var full=currentSpokenText();if(full){lastHeardText=full;$("inp").value=full;if(vtHeard)vtHeard.textContent="«"+full+"»";if(vtStatus)vtStatus.textContent="🎙️ Распознано. Нажми 🎤 ещё раз, чтобы отправить"}}
+function finishVoiceNow(){
+ var txt=currentSpokenText()||$("inp").value.trim();listening=false;manualStop=false;micBtn.classList.remove("rec");micBtn.title="Нажми, чтобы начать говорить";stopVu();
+ committedText="";interimText="";lastHeardText="";
+ if(txt){trackBox.style.display="none";$("inp").value="";sendText(txt)}
+ else{if(vtStatus)vtStatus.textContent="⚠️ Речь не распознана";if(vtHeard)vtHeard.textContent="Браузер не вернул текст. Проверь поддержку распознавания речи или напиши сообщение вручную.";setTimeout(function(){if(!listening)trackBox.style.display="none"},3500)}
 }
-
-function updatePreview(){
- var full=currentSpokenText();
- if(full){
-  lastHeardText=full;
-  $("inp").value=full;
-  if(vtHeard)vtHeard.textContent="«"+full+"»";
-  if(vtStatus)vtStatus.textContent="🎙️ Записываю… нажми 🎤 ещё раз, чтобы отправить";
- }
+function finishAndSendVoice(){if(!listening)return;manualStop=true;if(vtStatus)vtStatus.textContent="⏳ Обрабатываю сказанное…";if(rec){try{rec.stop()}catch(e){finishVoiceNow()}}else finishVoiceNow()}
+function initRec(){if(!SR)return null;var r=new SR();r.lang="ru-RU";r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+ r.onstart=function(){if(!listening)return;micBtn.classList.add("rec");micBtn.title="Нажми ещё раз, чтобы отправить";trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="🎙️ Слушаю… нажми 🎤 ещё раз для отправки"};
+ r.onresult=function(ev){if(!listening)return;var finalChunk="",interim="";for(var i=ev.resultIndex;i<ev.results.length;i++){var res=ev.results[i];if(res.isFinal)finalChunk+=res[0].transcript+" ";else interim+=res[0].transcript+" "}if(finalChunk.trim())committedText=(committedText+" "+finalChunk.trim()).trim();interimText=interim.trim();updatePreview()};
+ r.onerror=function(ev){var code=ev&&ev.error?ev.error:"unknown";if(code==="aborted")return;if(vtStatus)vtStatus.textContent="⚠️ Ошибка распознавания: "+code;if(code==="not-allowed"||code==="service-not-allowed"){listening=false;micBtn.classList.remove("rec");stopVu()}};
+ r.onend=function(){if(manualStop){finishVoiceNow();return}if(listening){setTimeout(function(){if(!listening||manualStop)return;try{r.start()}catch(e){}},250)}};return r;
 }
-
-function finishAndSendVoice(){
- var txt=(currentSpokenText()||$("inp").value||"").trim();
- manualStop=true;
- listening=false;
- micBtn.classList.remove("rec");
- micBtn.title="Нажми, чтобы начать говорить";
- stopVu();
- if(rec){try{rec.stop()}catch(e){}}
- committedText="";
- interimText="";
- lastHeardText="";
- if(txt){
-  trackBox.style.display="none";
-  $("inp").value="";
-  if(busy){
-   add("Иа… подожди секунду, я ещё додумываю прошлый ответ!","bot");
-   return;
-  }
-  sendText(txt);
- }else{
-  if(vtStatus)vtStatus.textContent="⚠️ Слова не распознались";
-  if(vtHeard)vtHeard.textContent="Звук шёл, но браузер не перевёл речь в текст. Напиши в поле ниже и нажми ➤.";
-  setTimeout(function(){if(!listening)trackBox.style.display="none"},2600);
- }
-}
-
-function initRec(){
- if(!SR)return null;
- var r=new SR();
- r.lang="ru-RU";
- r.interimResults=true;
- r.continuous=false;
- r.maxAlternatives=1;
- r.onstart=function(){
-  if(!listening)return;
-  micBtn.classList.add("rec");
-  micBtn.title="Нажми ещё раз, чтобы отправить ослу";
-  trackBox.style.display="flex";
-  if(!currentSpokenText()){
-   if(vtStatus)vtStatus.textContent="🎙️ Слушаю… говори, нажми 🎤 ещё раз для отправки";
-   if(vtHeard)vtHeard.textContent="Говори сколько нужно…";
-  }
- };
- r.onresult=function(ev){
-  if(!listening)return;
-  var finalChunk="",curInterim="";
-  for(var i=ev.resultIndex;i<ev.results.length;i++){
-   var res=ev.results[i];
-   if(res.isFinal)finalChunk+=res[0].transcript+" ";
-   else curInterim+=res[0].transcript+" ";
-  }
-  if(finalChunk.trim()){
-   committedText=(committedText+" "+finalChunk.trim()).trim();
-  }
-  interimText=curInterim.trim();
-  updatePreview();
-  if(!analyser)drawWave(0.65);
- };
- r.onerror=function(ev){
-  var code=ev&&ev.error?ev.error:"unknown";
-  if(code==="aborted")return;
-  if(code==="no-speech"){
-   if(listening&&vtStatus)vtStatus.textContent="🎙️ Жду речь… нажми 🎤 ещё раз для отправки";
-   return;
-  }
-  if(vtStatus)vtStatus.textContent="⚠️ Ошибка распознавания: "+code;
-  if(vtHeard)vtHeard.textContent="Если текст появился в поле ввода, просто нажми 🎤 ещё раз или ➤.";
- };
- r.onend=function(){
-  if(interimText){
-   committedText=(committedText+" "+interimText).trim();
-   interimText="";
-   updatePreview();
-  }
-  if(listening&&!manualStop){
-   setTimeout(function(){
-    if(!listening||manualStop)return;
-    try{r.start()}catch(e){}
-   },120);
-  }
- };
- return r;
-}
-
 micBtn.addEventListener("click",function(){
- if(listening){
-  finishAndSendVoice();
-  return;
- }
- stopSpeaking();
- manualStop=false;
- committedText="";
- interimText="";
- lastHeardText="";
- listening=true;
- micBtn.classList.add("rec");
- micBtn.title="Нажми ещё раз, чтобы отправить ослу";
- trackBox.style.display="flex";
- if(vtStatus)vtStatus.textContent="🎙️ Включаю микрофон…";
- if(vtHeard)vtHeard.textContent="Говори, а когда закончишь — нажми 🎤 ещё раз";
- startVu();
- if(SR){
-  if(!rec)rec=initRec();
-  try{rec.start()}catch(e){
-   rec=initRec();
-   try{rec.start()}catch(err){
-    if(vtStatus)vtStatus.textContent="⚠️ Волна идёт, но распознавание слов не запустилось";
-   }
-  }
- }else{
-  if(vtStatus)vtStatus.textContent="🎙️ Волна активна — введи текст и нажми ➤";
- }
+ if(listening){finishAndSendVoice();return}
+ stopSpeaking();committedText="";interimText="";lastHeardText="";$("inp").value="";
+ if(!SR){trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="⚠️ Этот браузер не поддерживает распознавание речи";if(vtHeard)vtHeard.textContent="Открой сайт в Google Chrome или Microsoft Edge. В Firefox микрофон может показывать уровень звука, но SpeechRecognition не работает.";return}
+ listening=true;manualStop=false;micBtn.classList.add("rec");micBtn.title="Нажми ещё раз, чтобы отправить";trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="🎙️ Запускаю микрофон…";if(vtHeard)vtHeard.textContent="Говори, а когда закончишь — нажми 🎤 ещё раз";
+ startVu();if(!rec)rec=initRec();try{rec.start()}catch(e){rec=initRec();try{rec.start()}catch(err){listening=false;micBtn.classList.remove("rec");if(vtStatus)vtStatus.textContent="⚠️ Не удалось запустить распознавание: "+(err.message||err)}}
 });
 
 // ---------- dragon cave ----------
