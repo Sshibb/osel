@@ -208,6 +208,8 @@ loop();
 var voiceBtn=$("voiceBtn"),micBtn=$("mic"),ttsGen=0,ruVoice=null;
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
 var rec=null,listening=false,manualStop=false,committedText="",interimText="",lastHeardText="";
+var silenceTimer=null;
+var SILENCE_DELAY=1700; // пауза после последнего распознанного фрагмента
 var audioCtx=null,micStream=null,analyser=null,vuRaf=0;
 var formEl=$("form"),trackBox=document.getElementById("voiceTrackBox");
 if(!trackBox){
@@ -247,15 +249,47 @@ async function startVu(){
 function currentSpokenText(){return (committedText+" "+interimText).replace(/\s+/g," ").trim()||lastHeardText.trim()}
 function updatePreview(){var full=currentSpokenText();if(full){lastHeardText=full;$("inp").value=full;if(vtHeard)vtHeard.textContent="«"+full+"»";if(vtStatus)vtStatus.textContent="🎙️ Распознано. Нажми 🎤 ещё раз, чтобы отправить"}}
 function finishVoiceNow(){
+ if(!listening)return;
+ if(silenceTimer){clearTimeout(silenceTimer);silenceTimer=null}
  var txt=currentSpokenText()||$("inp").value.trim();listening=false;manualStop=false;micBtn.classList.remove("rec");micBtn.title="Нажми, чтобы начать говорить";stopVu();
  committedText="";interimText="";lastHeardText="";
  if(txt){trackBox.style.display="none";$("inp").value="";sendText(txt)}
  else{if(vtStatus)vtStatus.textContent="⚠️ Речь не распознана";if(vtHeard)vtHeard.textContent="Браузер не вернул текст. Проверь поддержку распознавания речи или напиши сообщение вручную.";setTimeout(function(){if(!listening)trackBox.style.display="none"},3500)}
 }
-function finishAndSendVoice(){if(!listening)return;manualStop=true;if(vtStatus)vtStatus.textContent="⏳ Обрабатываю сказанное…";if(rec){try{rec.stop()}catch(e){finishVoiceNow()}}else finishVoiceNow()}
+function finishAndSendVoice(){
+ if(!listening)return;
+ if(silenceTimer){clearTimeout(silenceTimer);silenceTimer=null}
+ manualStop=true;
+ if(vtStatus)vtStatus.textContent="⏳ Обрабатываю сказанное…";
+ if(rec){try{rec.stop()}catch(e){finishVoiceNow()}}else finishVoiceNow()
+}
+function scheduleSilenceSend(){
+ if(silenceTimer)clearTimeout(silenceTimer);
+ silenceTimer=setTimeout(function(){
+  silenceTimer=null;
+  if(!listening||!currentSpokenText())return;
+  if(vtStatus)vtStatus.textContent="⏳ Пауза обнаружена. Отправляю ослу…";
+  finishAndSendVoice();
+ },SILENCE_DELAY);
+}
 function initRec(){if(!SR)return null;var r=new SR();r.lang="ru-RU";r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
- r.onstart=function(){if(!listening)return;micBtn.classList.add("rec");micBtn.title="Нажми ещё раз, чтобы отправить";trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="🎙️ Слушаю… нажми 🎤 ещё раз для отправки"};
- r.onresult=function(ev){if(!listening)return;var finalChunk="",interim="";for(var i=ev.resultIndex;i<ev.results.length;i++){var res=ev.results[i];if(res.isFinal)finalChunk+=res[0].transcript+" ";else interim+=res[0].transcript+" "}if(finalChunk.trim())committedText=(committedText+" "+finalChunk.trim()).trim();interimText=interim.trim();updatePreview()};
+ r.onstart=function(){if(!listening)return;micBtn.classList.add("rec");micBtn.title="Нажми, чтобы отправить сейчас";trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="🎙️ Слушаю… отправлю после паузы"};
+ r.onresult=function(ev){
+  if(!listening)return;
+  var finalChunk="",interim="";
+  for(var i=ev.resultIndex;i<ev.results.length;i++){
+   var res=ev.results[i];
+   if(res.isFinal)finalChunk+=res[0].transcript+" ";
+   else interim+=res[0].transcript+" ";
+  }
+  if(finalChunk.trim())committedText=(committedText+" "+finalChunk.trim()).trim();
+  interimText=interim.trim();
+  updatePreview();
+  if(currentSpokenText()){
+   if(vtStatus)vtStatus.textContent="🎙️ Слушаю… отправлю автоматически после паузы";
+   scheduleSilenceSend();
+  }
+ };
  r.onerror=function(ev){var code=ev&&ev.error?ev.error:"unknown";if(code==="aborted")return;if(vtStatus)vtStatus.textContent="⚠️ Ошибка распознавания: "+code;if(code==="not-allowed"||code==="service-not-allowed"){listening=false;micBtn.classList.remove("rec");stopVu()}};
  r.onend=function(){if(manualStop){finishVoiceNow();return}if(listening){setTimeout(function(){if(!listening||manualStop)return;try{r.start()}catch(e){}},250)}};return r;
 }
@@ -263,7 +297,7 @@ micBtn.addEventListener("click",function(){
  if(listening){finishAndSendVoice();return}
  stopSpeaking();committedText="";interimText="";lastHeardText="";$("inp").value="";
  if(!SR){trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="⚠️ Этот браузер не поддерживает распознавание речи";if(vtHeard)vtHeard.textContent="Открой сайт в Google Chrome или Microsoft Edge. В Firefox микрофон может показывать уровень звука, но SpeechRecognition не работает.";return}
- listening=true;manualStop=false;micBtn.classList.add("rec");micBtn.title="Нажми ещё раз, чтобы отправить";trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="🎙️ Запускаю микрофон…";if(vtHeard)vtHeard.textContent="Говори, а когда закончишь — нажми 🎤 ещё раз";
+ listening=true;manualStop=false;if(silenceTimer){clearTimeout(silenceTimer);silenceTimer=null}micBtn.classList.add("rec");micBtn.title="Пауза отправит сообщение автоматически";trackBox.style.display="flex";if(vtStatus)vtStatus.textContent="🎙️ Слушаю… говори свободно";if(vtHeard)vtHeard.textContent="Говори сколько нужно. Когда замолчишь примерно на 1,7 секунды, я отправлю сообщение автоматически.";
  // Не открываем getUserMedia параллельно с SpeechRecognition: на Android Chrome
  // два одновременных захвата микрофона могут мешать распознаванию речи.
  if(!rec)rec=initRec();try{rec.start()}catch(e){rec=initRec();try{rec.start()}catch(err){listening=false;micBtn.classList.remove("rec");if(vtStatus)vtStatus.textContent="⚠️ Не удалось запустить распознавание: "+(err.message||err)}}
