@@ -247,18 +247,61 @@ function speakReply(txt){
  }catch(e){A.speak=false}
 }
 
-// ---------- Live audio level meter (VU) + SpeechRecognition ----------
+// ---------- Live audio waveform track + SpeechRecognition ----------
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
 var rec=null,listening=false,manualStop=false,spokenBuffer="",sendTimer=null;
 var audioCtx=null,micStream=null,analyser=null,vuRaf=0;
 
-function resetVu(){vuBars.forEach(function(b){b.style.height="20%"})}
+var formEl=$("form"),chatEl=$("chat");
+var trackBox=document.createElement("div");
+trackBox.id="voiceTrackBox";
+trackBox.style.cssText="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-top:1px solid var(--line);background:rgba(255,138,61,.12);font-size:13px";
+trackBox.innerHTML=
+ '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
+  '<span id="vtStatus" style="font-weight:700">🎙️ Микрофон включён</span>'+
+  '<span id="vtLevel" style="font-size:11px;opacity:.75">громкость: 0%</span>'+
+ '</div>'+
+ '<canvas id="vtCanvas" width="320" height="44" style="width:100%;height:44px;border-radius:10px;background:rgba(0,0,0,.08);display:block"></canvas>'+
+ '<div id="vtHeard" style="min-height:18px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.45);color:#222;font-size:13px;word-break:break-word">Здесь появится то, что ты говоришь…</div>';
+if(formEl&&formEl.parentNode)formEl.parentNode.insertBefore(trackBox,formEl);
+
+var vtCanvas=document.getElementById("vtCanvas");
+var vtCtx=vtCanvas?vtCanvas.getContext("2d"):null;
+var vtStatus=document.getElementById("vtStatus");
+var vtLevel=document.getElementById("vtLevel");
+var vtHeard=document.getElementById("vtHeard");
+var waveHistory=[];
+for(var wIdx=0;wIdx<64;wIdx++)waveHistory.push(0.05);
+
+function drawWave(amp){
+ if(!vtCtx||!vtCanvas)return;
+ waveHistory.push(Math.max(0.04,Math.min(1,amp)));
+ if(waveHistory.length>64)waveHistory.shift();
+ var cw=vtCanvas.width,ch=vtCanvas.height;
+ vtCtx.clearRect(0,0,cw,ch);
+ vtCtx.strokeStyle="rgba(120,120,120,.25)";
+ vtCtx.beginPath();vtCtx.moveTo(0,ch/2);vtCtx.lineTo(cw,ch/2);vtCtx.stroke();
+ var step=cw/(waveHistory.length-1);
+ vtCtx.lineWidth=2.5;
+ vtCtx.strokeStyle="#e0533d";
+ vtCtx.beginPath();
+ for(var i=0;i<waveHistory.length;i++){
+  var x=i*step;
+  var y=ch/2 - waveHistory[i]*(ch*0.42)*Math.sin(i*0.65 + performance.now()*0.012);
+  if(i===0)vtCtx.moveTo(x,y);else vtCtx.lineTo(x,y);
+ }
+ vtCtx.stroke();
+}
+
 function stopVu(){
  if(vuRaf){cancelAnimationFrame(vuRaf);vuRaf=0}
  if(micStream){micStream.getTracks().forEach(function(t){t.stop()});micStream=null}
  if(audioCtx){try{audioCtx.close()}catch(e){}audioCtx=null}
- analyser=null;resetVu();
+ analyser=null;
+ drawWave(0.04);
+ if(vtLevel)vtLevel.textContent="громкость: 0%";
 }
+
 async function startVu(){
  if(analyser||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
  try{
@@ -270,32 +313,31 @@ async function startVu(){
   if(audioCtx.state==="suspended")await audioCtx.resume();
   var src=audioCtx.createMediaStreamSource(micStream);
   analyser=audioCtx.createAnalyser();
-  analyser.fftSize=64;
+  analyser.fftSize=128;
   src.connect(analyser);
   var data=new Uint8Array(analyser.frequencyBinCount);
   (function tick(){
    if(!analyser||!listening)return;
-   analyser.getByteFrequencyData(data);
-   for(var i=0;i<vuBars.length;i++){
-    var v=(data[i+1]||0)/255;
-    vuBars[i].style.height=Math.max(18,Math.min(100,Math.round(v*145)))+"%";
+   analyser.getByteTimeDomainData(data);
+   var sum=0;
+   for(var i=0;i<data.length;i++){
+    var d=(data[i]-128)/128;
+    sum+=d*d;
    }
+   var rms=Math.min(1,Math.sqrt(sum/data.length)*3.2);
+   drawWave(rms);
+   if(vtLevel)vtLevel.textContent="громкость: "+Math.round(rms*100)+"%";
    vuRaf=requestAnimationFrame(tick);
   })();
  }catch(e){
-  // Если getUserMedia занят движком распознавания (бывает на мобильных), не ломаем запись
+  if(vtStatus)vtStatus.textContent="⚠️ Нет доступа к микрофону ("+(e.name||"ошибка")+")";
+  if(vtHeard)vtHeard.textContent="Проверь разрешение на микрофон в браузере или напиши текст в поле ниже";
  }
-}
-
-function pulseVuFallback(){
- if(analyser)return;
- vuBars.forEach(function(b){b.style.height=(25+Math.floor(Math.random()*70))+"%"});
- setTimeout(function(){if(!analyser)resetVu()},180);
 }
 
 function flushVoice(){
  if(sendTimer){clearTimeout(sendTimer);sendTimer=null}
- var txt=spokenBuffer.trim();
+ var txt=(spokenBuffer||$("inp").value||"").trim();
  spokenBuffer="";
  if(txt){
   $("inp").value="";
@@ -309,11 +351,13 @@ function stopListening(shouldSend){
  listening=false;
  micBtn.classList.remove("rec");
  micBtn.title="Говорить в микрофон";
- micBox.classList.remove("on");
  stopVu();
  if(rec){try{rec.abort()}catch(e){}}
  if(shouldSend)flushVoice();
  else spokenBuffer="";
+ setTimeout(function(){
+  if(!listening)trackBox.style.display="none";
+ },shouldSend?300:2600);
 }
 
 function initRec(){
@@ -326,14 +370,11 @@ function initRec(){
  r.onstart=function(){
   listening=true;
   micBtn.classList.add("rec");
-  micBtn.title="Нажми, чтобы остановить и отправить";
-  micBox.classList.add("on");
-  if(!spokenBuffer){
-   micStat.textContent="Слушаю… говори в микрофон";
-   micLive.textContent="…";
-  }
+  micBtn.title="Нажми, чтобы отправить сказанное";
+  trackBox.style.display="flex";
+  if(vtStatus)vtStatus.textContent="🎙️ Идёт запись — говори!";
+  if(!spokenBuffer&&vtHeard)vtHeard.textContent="Говори, волна показывает звук…";
   stopSpeaking();
-  startVu();
  };
  r.onresult=function(ev){
   var finalChunk="",interimChunk="";
@@ -345,36 +386,31 @@ function initRec(){
   if(finalChunk)spokenBuffer=(spokenBuffer+" "+finalChunk).trim();
   var preview=(spokenBuffer+" "+interimChunk).trim();
   if(preview){
-   micStat.textContent="Слышу тебя:";
-   micLive.textContent="«"+preview+"»";
+   if(vtStatus)vtStatus.textContent="✅ Распознаю речь:";
+   if(vtHeard)vtHeard.textContent="«"+preview+"»";
    $("inp").value=preview;
-   pulseVuFallback();
+   if(!analyser)drawWave(0.65);
   }
   if(sendTimer)clearTimeout(sendTimer);
   if(spokenBuffer){
-   sendTimer=setTimeout(function(){stopListening(true)},1300);
+   sendTimer=setTimeout(function(){stopListening(true)},1400);
   }
  };
  r.onerror=function(ev){
   var code=ev&&ev.error?ev.error:"unknown";
   if(code==="aborted")return;
-  if(code==="no-speech"){
-   micStat.textContent="Тишина… скажи что-нибудь громче";
-   return;
+  if(vtStatus)vtStatus.textContent="⚠️ Распознавание речи: "+code;
+  if(vtHeard){
+   if(code==="not-allowed"||code==="service-not-allowed"){
+    vtHeard.textContent="Браузер заблокировал микрофон. Нажми значок у адресной строки и разреши микрофон.";
+   }else if(code==="network"){
+    vtHeard.textContent="Служба распознавания речи браузера недоступна в сети. Напиши текст в поле ниже и нажми ➤.";
+   }else if(code==="no-speech"){
+    vtHeard.textContent="Речь не уловлена — говори громче или введи текст вручную.";
+   }else{
+    vtHeard.textContent="Не удалось распознать голос ("+code+"). Можешь написать сообщение в поле ниже.";
+   }
   }
-  if(code==="not-allowed"||code==="service-not-allowed"){
-   micStat.textContent="Микрофон заблокирован в браузере";
-   micLive.textContent="Разреши доступ к микрофону в настройках сайта";
-  }else if(code==="audio-capture"){
-   micStat.textContent="Микрофон не найден или занят другой программой";
-   micLive.textContent="Проверь выбранный микрофон в системе";
-  }else if(code==="network"){
-   micStat.textContent="Нет связи со службой распознавания речи браузера";
-   micLive.textContent="Проверь интернет или попробуй Chrome / Edge";
-  }else{
-   micStat.textContent="Ошибка микрофона: "+code;
-  }
-  setTimeout(function(){stopListening(false)},2800);
  };
  r.onend=function(){
   if(listening&&!manualStop){
@@ -385,26 +421,29 @@ function initRec(){
 }
 
 micBtn.addEventListener("click",function(){
- if(!SR){
-  add("Твой браузер не поддерживает голосовой ввод. Открой сайт в Google Chrome или Microsoft Edge.","bot");
-  return;
- }
  if(listening){
   stopListening(true);
- }else{
-  manualStop=false;
-  spokenBuffer="";
+  return;
+ }
+ manualStop=false;
+ spokenBuffer="";
+ trackBox.style.display="flex";
+ if(vtStatus)vtStatus.textContent="🎙️ Включаю микрофон…";
+ if(vtHeard)vtHeard.textContent="Жду звук с микрофона…";
+ startVu();
+ if(SR){
   if(!rec)rec=initRec();
-  try{
-   rec.start();
-  }catch(e){
+  try{rec.start()}catch(e){
    rec=initRec();
    try{rec.start()}catch(err){
-    micBox.classList.add("on");
-    micStat.textContent="Не удалось запустить микрофон";
-    micLive.textContent=err&&err.message?err.message:"Попробуй обновить страницу";
+    if(vtStatus)vtStatus.textContent="⚠️ Волна идёт, но распознавание слов недоступно";
    }
   }
+ }else{
+  listening=true;
+  micBtn.classList.add("rec");
+  if(vtStatus)vtStatus.textContent="🎙️ Волна активна (распознавание слов в этом браузере не поддерживается)";
+  if(vtHeard)vtHeard.textContent="Напиши фразу в поле ввода и нажми ➤";
  }
 });
 
