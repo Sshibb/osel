@@ -249,7 +249,7 @@ function speakReply(txt){
 
 // ---------- Live audio level meter (VU) + SpeechRecognition ----------
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
-var rec=null,listening=false,spokenBuffer="",sendTimer=null;
+var rec=null,listening=false,manualStop=false,spokenBuffer="",sendTimer=null;
 var audioCtx=null,micStream=null,analyser=null,vuRaf=0;
 
 function resetVu(){vuBars.forEach(function(b){b.style.height="20%"})}
@@ -260,29 +260,37 @@ function stopVu(){
  analyser=null;resetVu();
 }
 async function startVu(){
+ if(analyser||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
  try{
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;
-  micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+  if(!listening){stopVu();return}
   var AC=window.AudioContext||window.webkitAudioContext;
   if(!AC)return;
   audioCtx=new AC();
+  if(audioCtx.state==="suspended")await audioCtx.resume();
   var src=audioCtx.createMediaStreamSource(micStream);
   analyser=audioCtx.createAnalyser();
   analyser.fftSize=64;
   src.connect(analyser);
   var data=new Uint8Array(analyser.frequencyBinCount);
   (function tick(){
-   if(!analyser)return;
+   if(!analyser||!listening)return;
    analyser.getByteFrequencyData(data);
    for(var i=0;i<vuBars.length;i++){
     var v=(data[i+1]||0)/255;
-    vuBars[i].style.height=Math.max(18,Math.min(100,Math.round(v*135)))+"%";
+    vuBars[i].style.height=Math.max(18,Math.min(100,Math.round(v*145)))+"%";
    }
    vuRaf=requestAnimationFrame(tick);
   })();
  }catch(e){
-  micStat.textContent="Нет доступа к микрофону ("+(e.name||"ошибка")+")";
+  // Если getUserMedia занят движком распознавания (бывает на мобильных), не ломаем запись
  }
+}
+
+function pulseVuFallback(){
+ if(analyser)return;
+ vuBars.forEach(function(b){b.style.height=(25+Math.floor(Math.random()*70))+"%"});
+ setTimeout(function(){if(!analyser)resetVu()},180);
 }
 
 function flushVoice(){
@@ -297,33 +305,37 @@ function flushVoice(){
 
 function stopListening(shouldSend){
  if(sendTimer){clearTimeout(sendTimer);sendTimer=null}
+ manualStop=true;
  listening=false;
  micBtn.classList.remove("rec");
  micBtn.title="Говорить в микрофон";
  micBox.classList.remove("on");
  stopVu();
- if(rec){try{rec.stop()}catch(e){}}
+ if(rec){try{rec.abort()}catch(e){}}
  if(shouldSend)flushVoice();
  else spokenBuffer="";
 }
 
-if(SR){
- rec=new SR();
- rec.lang="ru-RU";
- rec.interimResults=true;
- rec.continuous=true;
- rec.maxAlternatives=1;
- rec.onstart=function(){
+function initRec(){
+ if(!SR)return null;
+ var r=new SR();
+ r.lang="ru-RU";
+ r.interimResults=true;
+ r.continuous=false;
+ r.maxAlternatives=1;
+ r.onstart=function(){
   listening=true;
-  spokenBuffer="";
   micBtn.classList.add("rec");
-  micBtn.title="Нажми, чтобы закончить и отправить";
+  micBtn.title="Нажми, чтобы остановить и отправить";
   micBox.classList.add("on");
-  micStat.textContent="Слушаю… говори в микрофон";
-  micLive.textContent="…";
+  if(!spokenBuffer){
+   micStat.textContent="Слушаю… говори в микрофон";
+   micLive.textContent="…";
+  }
   stopSpeaking();
+  startVu();
  };
- rec.onresult=function(ev){
+ r.onresult=function(ev){
   var finalChunk="",interimChunk="";
   for(var i=ev.resultIndex;i<ev.results.length;i++){
    var res=ev.results[i];
@@ -336,40 +348,63 @@ if(SR){
    micStat.textContent="Слышу тебя:";
    micLive.textContent="«"+preview+"»";
    $("inp").value=preview;
+   pulseVuFallback();
   }
   if(sendTimer)clearTimeout(sendTimer);
   if(spokenBuffer){
    sendTimer=setTimeout(function(){stopListening(true)},1300);
   }
  };
- rec.onerror=function(ev){
+ r.onerror=function(ev){
   var code=ev&&ev.error?ev.error:"unknown";
-  if(code==="not-allowed"||code==="service-not-allowed"){
-   micStat.textContent="Микрофон заблокирован в настройках браузера";
-   micLive.textContent="Разреши доступ к микрофону рядом с адресной строкой";
-   setTimeout(function(){stopListening(false)},3000);
-  }else if(code==="no-speech"){
+  if(code==="aborted")return;
+  if(code==="no-speech"){
    micStat.textContent="Тишина… скажи что-нибудь громче";
+   return;
+  }
+  if(code==="not-allowed"||code==="service-not-allowed"){
+   micStat.textContent="Микрофон заблокирован в браузере";
+   micLive.textContent="Разреши доступ к микрофону в настройках сайта";
+  }else if(code==="audio-capture"){
+   micStat.textContent="Микрофон не найден или занят другой программой";
+   micLive.textContent="Проверь выбранный микрофон в системе";
+  }else if(code==="network"){
+   micStat.textContent="Нет связи со службой распознавания речи браузера";
+   micLive.textContent="Проверь интернет или попробуй Chrome / Edge";
   }else{
    micStat.textContent="Ошибка микрофона: "+code;
-   setTimeout(function(){stopListening(false)},2000);
+  }
+  setTimeout(function(){stopListening(false)},2800);
+ };
+ r.onend=function(){
+  if(listening&&!manualStop){
+   try{r.start()}catch(e){stopListening(Boolean(spokenBuffer))}
   }
  };
- rec.onend=function(){
-  if(listening)stopListening(true);
- };
+ return r;
 }
 
 micBtn.addEventListener("click",function(){
  if(!SR){
-  add("Твой браузер не поддерживает голосовой ввод (SpeechRecognition). Открой сайт в Chrome или Edge по HTTPS.","bot");
+  add("Твой браузер не поддерживает голосовой ввод. Открой сайт в Google Chrome или Microsoft Edge.","bot");
   return;
  }
  if(listening){
   stopListening(true);
  }else{
-  startVu();
-  try{rec.start()}catch(e){stopListening(false)}
+  manualStop=false;
+  spokenBuffer="";
+  if(!rec)rec=initRec();
+  try{
+   rec.start();
+  }catch(e){
+   rec=initRec();
+   try{rec.start()}catch(err){
+    micBox.classList.add("on");
+    micStat.textContent="Не удалось запустить микрофон";
+    micLive.textContent=err&&err.message?err.message:"Попробуй обновить страницу";
+   }
+  }
  }
 });
 
