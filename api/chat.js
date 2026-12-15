@@ -9,6 +9,7 @@ function limited(ip) {
   return a.length > LIMIT;
 }
 const clip = (v, n) => String(v || "").slice(0, n);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function persona(st) {
   const name = clip(st.name, 16) || "Ишак";
@@ -27,7 +28,7 @@ function persona(st) {
     (st.calm ? "Тебя только что осадили, ты притих и ворчишь потише. " : "") +
     `Рядом с тобой пещера с добрым драконом: он огромный, но добрый, говорит тихо и ласково, никогда не рычит, никого не обижает, не ест и не убивает; он бессмертный, и его нельзя победить. Никогда не говори, что дракон умер или что ты его победил. ` +
     (Number(st.jail) > 0 ? `Тебя уже ${Math.min(99, Number(st.jail))} раз(а) отправляли в пещеру к дракону — иногда вспоминай это, но быстро снова хами. ` : "") +
-    (st.inCave ? "СЕЙЧАС ты сидишь в пещре у дракона: тут тепло и темно, дракон очень добрый и говорит тихо и ласково; ты тихо раскаиваешься и обещаешь исправиться." : "") +
+    (st.inCave ? "СЕЙЧАС ты сидишь в пещере у дракона: тут тепло и темно, дракон очень добрый и говорит тихо и ласково; ты тихо раскаиваешься и обещаешь исправиться." : "") +
     (st.kind ? " ТЫ ТОЛЬКО ЧТО ВЫШЕЛ ИЗ ПЕЩЕРЫ ДРАКОНА: ты довольный, спокойный и добрый — вежливый, ласковый, послушный, без дерзости; дракон просто объяснил тебе, как себя вести, ты благодарен и обещаешь не хулиганить." : "")
   );
 }
@@ -89,19 +90,27 @@ module.exports = async (req, res) => {
   const first = (process.env.GEMINI_MODEL || "").trim().replace(/^models\//, "");
   const models = [...new Set([
     ...(first ? [first] : []),
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash"
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash"
   ])];
 
   const errors = [];
   for (const m of models) {
-    try {
-      const resG = await askGemini(geminiKey, m, system, hist);
-      if (resG.ok) return res.status(200).json({ text: resG.text });
-      errors.push(`${m}: ${resG.status} (${resG.err})`);
-    } catch (e) {
-      errors.push(`${m}: ${e.message}`);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const resG = await askGemini(geminiKey, m, system, hist);
+        if (resG.ok) return res.status(200).json({ text: resG.text });
+        errors.push(`${m}#${attempt + 1}: ${resG.status} (${resG.err})`);
+        if (resG.status === 503 && attempt === 0) {
+          await sleep(450);
+          continue;
+        }
+        break;
+      } catch (e) {
+        errors.push(`${m}#${attempt + 1}: ${e.message}`);
+        break;
+      }
     }
   }
 
