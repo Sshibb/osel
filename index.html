@@ -60,6 +60,18 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 #send{font:inherit;font-weight:700;border:0;border-radius:12px;padding:0 14px;background:var(--acc2);color:#173b12;cursor:pointer}
 @media (max-width:760px){.app{flex-direction:column}#chat{width:100%;height:46%;border-left:0;border-top:1px solid var(--line)}#mood{display:none}#hint{bottom:58px}}
+
+#accountBtn{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap}
+#accountPanel{position:fixed;z-index:20;inset:0;background:rgba(0,0,0,.42);display:none;align-items:center;justify-content:center;padding:18px}
+#accountPanel.open{display:flex}
+#accountCard{width:min(380px,100%);padding:20px;background:var(--bg);border:1px solid var(--line);border-radius:18px;box-shadow:0 16px 50px rgba(0,0,0,.25)}
+#accountCard h3{margin:0 0 8px;font-size:20px}
+#accountCard p{margin:0 0 14px;color:var(--mute);font-size:13px;line-height:1.4}
+#accountCard input{display:block;width:100%;margin:8px 0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit}
+#accountActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#accountActions button{font:inherit;border:0;border-radius:10px;padding:9px 12px;background:var(--acc);color:white;cursor:pointer}
+#accountActions button.secondary{background:var(--line);color:var(--ink)}
+#accountMsg{min-height:18px;margin-top:10px;color:var(--mute);font-size:12px}
 </style>
 </head>
 <body>
@@ -80,7 +92,7 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
     <div id="hint">Гладь пальцем · тяни фон, чтобы покрутить · говори в микрофон или пиши: «ишак, держи морковку», «поиграй», «помойся», «в пещеру»</div>
   </div>
   <div id="chat">
-    <div id="chatH"><span>💬 Поговорить с ишаком</span><button id="voiceBtn" type="button" title="Включить или выключить голос">🔊 Голос</button></div>
+    <div id="chatH"><span id="authStatus">💬 Поговорить с ишаком</span><button id="accountBtn" type="button">Войти</button><button id="voiceBtn" type="button" title="Включить или выключить голос">🔊 Голос</button></div>
     <div id="msgs"></div>
     <div id="micBox" aria-live="polite">
       <div id="micTop">
@@ -92,10 +104,116 @@ body{background:var(--bg);color:var(--ink);font-family:"Nunito","Trebuchet MS",s
     <div id="form"><input id="inp" placeholder="Напиши или нажми 🎤…" autocomplete="off"><button id="mic" type="button" title="Говорить в микрофон" aria-label="Говорить в микрофон">🎤</button><button id="send" type="button">➤</button></div>
   </div>
 </div>
+<div id="accountPanel" role="dialog" aria-modal="true" aria-label="Аккаунт ишака">
+  <div id="accountCard">
+    <h3>Твой ишак</h3>
+    <p>Войди, чтобы сохранить знакомство и долгосрочную память ишака в своём аккаунте.</p>
+    <input id="authEmail" type="email" autocomplete="email" placeholder="Электронная почта">
+    <input id="authPassword" type="password" autocomplete="current-password" placeholder="Пароль (не менее 6 символов)">
+    <div id="accountActions">
+      <button id="authLogin" type="button">Войти</button>
+      <button id="authSignup" type="button">Создать аккаунт</button>
+      <button id="authClearMemory" class="secondary" type="button" style="display:none">Сбросить память</button>
+      <button id="authLogout" class="secondary" type="button" style="display:none">Выйти</button>
+      <button id="authClose" class="secondary" type="button">Закрыть</button>
+    </div>
+    <div id="accountMsg" aria-live="polite"></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 (function(){
+
 var $=function(i){return document.getElementById(i)};
+// Supabase: вставь сюда Project URL и anon/public key из Settings -> API.
+var SUPABASE_URL="https://albccchzllwmrqaobjyr.supabase.co/rest/v1/";
+var SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFsYmNjY2h6bGx3bXJxYW9ianlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MjA2MDcsImV4cCI6MjExMzA5NjYwN30.M_-HsnCQl6sl5ZKPcKFFS0ceix-eilROWh53J6b304o";
+var sb=null, currentUser=null, longMemory="", turnsSinceMemory=0, memoryBusy=false;
+var supabaseReady=!!(window.supabase&&SUPABASE_URL.indexOf("ВСТАВЬ_")!==0&&SUPABASE_ANON_KEY.indexOf("ВСТАВЬ_")!==0);
+if(supabaseReady) sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+function accountMessage(t){$("accountMsg").textContent=t||""}
+function openAccount(){ $("accountPanel").classList.add("open"); accountMessage(""); }
+function closeAccount(){ $("accountPanel").classList.remove("open"); }
+$("accountBtn").addEventListener("click",openAccount);
+$("authClose").addEventListener("click",closeAccount);
+$("accountPanel").addEventListener("click",function(e){if(e.target===$("accountPanel"))closeAccount()});
+function paintAccount(){
+  $("authStatus").textContent=currentUser?"💬 "+(currentUser.email||"Твой ишак"):"💬 Поговорить с ишаком";
+  $("accountBtn").textContent=currentUser?"Аккаунт":"Войти";
+  $("authLogout").style.display=currentUser?"inline-block":"none";
+  $("authClearMemory").style.display=currentUser?"inline-block":"none";
+  $("authLogin").style.display=currentUser?"none":"inline-block";
+  $("authSignup").style.display=currentUser?"none":"inline-block";
+  if(!supabaseReady) accountMessage("Сначала укажи SUPABASE_URL и SUPABASE_ANON_KEY в index.html.");
+}
+async function loadLongMemory(){
+  if(!currentUser||!sb)return;
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    if(!session)return;
+    const r=await fetch("/api/memory",{headers:{Authorization:"Bearer "+session.access_token}});
+    const d=await r.json().catch(function(){return {}});
+    if(r.ok)longMemory=String(d.memory||"").slice(0,4000);
+  }catch(e){console.warn("Memory load:",e)}
+}
+async function updateLongMemory(){
+  if(!currentUser||!sb||memoryBusy||hist.length<4)return;
+  memoryBusy=true;
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    if(!session)return;
+    const r=await fetch("/api/memory",{method:"POST",headers:{"content-type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify({history:hist.slice(-20),memory:longMemory})});
+    const d=await r.json().catch(function(){return {}});
+    if(r.ok&&typeof d.memory==="string")longMemory=d.memory.slice(0,4000);
+    else if(!r.ok)console.warn("Memory update:",d.error||r.status);
+  }catch(e){console.warn("Memory update:",e)}
+  finally{memoryBusy=false}
+}
+async function initAccount(){
+  if(!supabaseReady){paintAccount();return}
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    currentUser=session?session.user:null;paintAccount();
+    if(currentUser)await loadLongMemory();
+    sb.auth.onAuthStateChange(function(_event,session){
+      currentUser=session?session.user:null;longMemory="";paintAccount();
+      if(currentUser)setTimeout(loadLongMemory,0);
+    });
+  }catch(e){accountMessage("Не удалось подключиться к Supabase: "+e.message)}
+}
+$("authLogin").addEventListener("click",async function(){
+  if(!sb){paintAccount();return}
+  const email=$("authEmail").value.trim(),password=$("authPassword").value;
+  if(!email||!password){accountMessage("Введи почту и пароль.");return}
+  accountMessage("Входим…");
+  const {error}=await sb.auth.signInWithPassword({email,password});
+  accountMessage(error?error.message:"Вход выполнен.");if(!error)closeAccount();
+});
+$("authSignup").addEventListener("click",async function(){
+  if(!sb){paintAccount();return}
+  const email=$("authEmail").value.trim(),password=$("authPassword").value;
+  if(!email||password.length<6){accountMessage("Введи почту и пароль минимум из 6 символов.");return}
+  accountMessage("Создаём аккаунт…");
+  const {data,error}=await sb.auth.signUp({email,password});
+  accountMessage(error?error.message:(data.session?"Аккаунт создан.":"Проверь почту и подтверди регистрацию."));
+  if(!error&&data.session)closeAccount();
+});
+$("authClearMemory").addEventListener("click",async function(){
+  if(!sb||!currentUser)return;
+  if(!confirm("Удалить долгосрочную память этого ишака?"))return;
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    const r=await fetch("/api/memory",{method:"DELETE",headers:{Authorization:"Bearer "+session.access_token}});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    longMemory="";accountMessage("Долгосрочная память очищена.");
+  }catch(e){accountMessage("Не удалось очистить память: "+e.message)}
+});
+$("authLogout").addEventListener("click",async function(){
+  if(sb){await sb.auth.signOut();currentUser=null;longMemory="";paintAccount();accountMessage("Ты вышел из аккаунта.");}
+});
+initAccount();
+
 // ---------- state ----------
 var S={food:70,fun:70,energy:80,clean:80,xp:0,name:"Ишак",t:Date.now(),voice:true};
 try{var sv=JSON.parse(localStorage.getItem("osel1")||"null");if(sv){S=Object.assign(S,sv);var dt=Math.min(7200,(Date.now()-S.t)/1000);["food","fun","clean"].forEach(function(k,i){S[k]=Math.max(15,S[k]-dt*[.01,.008,.004][i])})}}catch(e){}
@@ -434,7 +552,7 @@ function snapshot(){return{name:S.name,food:Math.round(S.food),fun:Math.round(S.
 async function ask(txt){
  busy=true;var my=++reqId,typing=add("…","bot");curTyping=typing;A.talk=60;
  try{
-  var res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:txt,history:hist.slice(-12),state:snapshot()})});
+  var res=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({message:txt,history:hist.slice(-12),state:snapshot(),memory:longMemory})});
   if(my!==reqId)return;
   var d=await res.json().catch(function(){return {}});
   if(my!==reqId)return;
@@ -442,6 +560,7 @@ async function ask(txt){
   var out=d.text.trim();
   typing.textContent=out;
   hist.push({r:"u",t:txt},{r:"b",t:out});
+  turnsSinceMemory++;if(turnsSinceMemory>=4){turnsSinceMemory=0;updateLongMemory()}
   S.xp+=1;S.fun=clamp(S.fun+2);ui();
   A.talk=Math.min(3,out.length/25);
   speakReply(out);
