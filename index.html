@@ -234,35 +234,72 @@ function stopSpeaking(){
  if(ttsAudio){try{ttsAudio.pause();ttsAudio.currentTime=0;ttsAudio.src=""}catch(e){}ttsAudio=null}
  if(ttsObjectUrl){try{URL.revokeObjectURL(ttsObjectUrl)}catch(e){}ttsObjectUrl=null}
 }
+function splitSpeechText(text, maxLen){
+ var source=String(text||'').trim(), chunks=[];
+ while(source.length>maxLen){
+  var cut=-1;
+  // Сначала ищем конец предложения, затем запятую/пробел.
+  var min=Math.floor(maxLen*.55);
+  for(var i=maxLen;i>=min;i--){if(/[.!?…;:]/.test(source.charAt(i))){cut=i+1;break}}
+  if(cut<0){for(var j=maxLen;j>=min;j--){if(/\s/.test(source.charAt(j))){cut=j;break}}}
+  if(cut<0)cut=maxLen;
+  chunks.push(source.slice(0,cut).trim());
+  source=source.slice(cut).trim();
+ }
+ if(source)chunks.push(source);
+ return chunks;
+}
 function speakFallback(clean,gen){
  if(gen!==ttsGen||!S.voice||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
  try{
   if(!ruVoice)ruVoice=pickRuVoice();
-  var u=new SpeechSynthesisUtterance(clean);u.lang="ru-RU";if(ruVoice)u.voice=ruVoice;u.rate=1.02;u.pitch=.82;u.volume=1;
-  u.onstart=function(){if(gen===ttsGen)A.speak=true};
-  u.onend=u.onerror=function(){if(gen===ttsGen)A.speak=false};
-  window.speechSynthesis.speak(u);
+  var parts=splitSpeechText(clean,220), index=0;
+  function next(){
+   if(gen!==ttsGen||!S.voice||index>=parts.length){if(gen===ttsGen)A.speak=false;return}
+   var u=new SpeechSynthesisUtterance(parts[index++]);u.lang="ru-RU";if(ruVoice)u.voice=ruVoice;u.rate=1.02;u.pitch=.82;u.volume=1;
+   u.onstart=function(){if(gen===ttsGen)A.speak=true};
+   u.onend=function(){if(gen===ttsGen)next()};
+   u.onerror=function(){if(gen===ttsGen)next()};
+   window.speechSynthesis.speak(u);
+  }
+  next();
  }catch(e){A.speak=false;console.error("Browser TTS fallback error:",e)}
 }
 async function speakReply(txt){
  stopSpeaking();if(!S.voice||!txt)return;
- var clean=String(txt).replace(/[*_#`~]/g,"").slice(0,400).trim();if(!clean)return;
- var gen=++ttsGen;
+ // ElevenLabs endpoint ограничивает один запрос 400 символами.
+ // Разбиваем весь ответ на фрагменты и проигрываем их строго по очереди.
+ var clean=String(txt).replace(/[*_#`~]/g,"").trim();if(!clean)return;
+ var parts=splitSpeechText(clean,380),gen=++ttsGen;
  try{
-  var r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:clean})});
-  if(gen!==ttsGen||!S.voice)return;
-  if(!r.ok)throw new Error("ElevenLabs HTTP "+r.status);
-  var blob=await r.blob();
-  if(!blob.size)throw new Error("Пустой аудиофайл");
-  if(gen!==ttsGen||!S.voice)return;
-  ttsObjectUrl=URL.createObjectURL(blob);ttsAudio=new Audio(ttsObjectUrl);ttsAudio.preload="auto";
-  ttsAudio.onplay=function(){if(gen===ttsGen)A.speak=true};
-  ttsAudio.onended=function(){if(gen===ttsGen)A.speak=false;if(ttsObjectUrl){URL.revokeObjectURL(ttsObjectUrl);ttsObjectUrl=null}ttsAudio=null};
-  ttsAudio.onerror=function(){if(gen===ttsGen){A.speak=false;console.error("ElevenLabs audio playback failed")}};
-  await ttsAudio.play();
+  for(var i=0;i<parts.length;i++){
+   if(gen!==ttsGen||!S.voice)return;
+   var r=await fetch("/api/tts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:parts[i]})});
+   if(gen!==ttsGen||!S.voice)return;
+   if(!r.ok)throw new Error("ElevenLabs HTTP "+r.status);
+   var blob=await r.blob();
+   if(!blob.size)throw new Error("Пустой аудиофайл");
+   if(gen!==ttsGen||!S.voice)return;
+   ttsObjectUrl=URL.createObjectURL(blob);
+   ttsAudio=new Audio(ttsObjectUrl);ttsAudio.preload="auto";
+   ttsAudio.onplay=function(){if(gen===ttsGen)A.speak=true};
+   var audio=ttsAudio,url=ttsObjectUrl;
+   await new Promise(function(resolve,reject){
+    audio.onended=function(){resolve()};
+    audio.onerror=function(){reject(new Error("ElevenLabs audio playback failed"))};
+    audio.play().catch(reject);
+   });
+   if(gen===ttsGen)A.speak=false;
+   try{URL.revokeObjectURL(url)}catch(e){}
+   if(ttsAudio===audio)ttsAudio=null;
+   if(ttsObjectUrl===url)ttsObjectUrl=null;
+  }
  }catch(e){
   if(gen!==ttsGen||!S.voice)return;
   console.error("ElevenLabs TTS error:",e);
+  if(ttsAudio){try{ttsAudio.pause();ttsAudio.src=""}catch(x){}ttsAudio=null}
+  if(ttsObjectUrl){try{URL.revokeObjectURL(ttsObjectUrl)}catch(x){}ttsObjectUrl=null}
+  // При сбое озвучиваем весь ответ браузерным голосом, а не только текущий фрагмент.
   speakFallback(clean,gen);
  }
 }
